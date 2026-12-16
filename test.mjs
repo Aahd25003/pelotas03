@@ -57,3 +57,32 @@ const member=await (await api()).json();assert.equal(member.role,'Membro');asser
 await auth(req('/auth/logout',session,{}),env);
 assert.equal((await api()).status,401);
 console.log('OK: assinatura local, nonce, repetição, e-mail, audiência, sessão, aprovação, cargo e logout');
+
+import { frequency, frequencyCsv } from './app/insights.js';
+{
+ const members=[{id:'a',status:'Ativo',name:'=Teste',grade:'Iniciático',cohort:'2026/2'},
+ {id:'b',status:'Ativo',name:'Outro',grade:'DeMolay',cohort:'2025/1'}];
+ const lists=['2027-01-10','2026-12-02','2027-01-12','2027-01-13','2027-02-01','2027-01-11']
+ .map((date,i)=>({date,marks:{a:['Ausente','Presente','Ausente','Ausente','Presente',null][i],b:'Presente'}}));
+ const run=(filters={},rights={call:true,manage:true})=>frequency({members,lists},rights,'a',filters,'2027-01-15');
+ assert.equal(run().summary.total,9);
+ assert.equal(run().alerts[0].streak,3);
+ assert.equal(run().delta,-43);
+ assert.equal(run({grade:'DeMolay'}).summary.rate,100);
+ assert.equal(run({cohort:'2026/2'}).summary.rate,25);
+ assert.equal(run({id:'a'}).delta,-100);
+ assert.equal(run({end:'2026-12'}).delta,null);
+ assert.equal(run({end:'2026-10'}).summary.rate,null);
+ assert.equal(run({recent:'6'}).series[0].key,'2026-08');
+ assert.equal(run({}, {call:true}).alerts.length,0);
+ const own=run({id:'b'},{call:false});
+ assert.equal(own.rows.length,1);
+ assert.equal(own.rows[0].m.id,'a');
+ assert.ok(!frequencyCsv(own).includes('Outro'));
+ assert.ok(frequencyCsv(own).includes("'=Teste"));
+ lists[2].marks.a='Justificada';
+ assert.equal(run().alerts.length,0);
+ assert.equal(run().summary.justified,1);
+ assert.equal(run().summary.total,9);
+ console.log('OK: filtros, virada do ano, comparação, justificativas, alertas, privacidade e CSV');
+}
