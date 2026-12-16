@@ -56,6 +56,16 @@ export async function pushRoute(req,env){
  const id=await deviceId(endpoint);
  const prior=await db.prepare('SELECT member,checked FROM p03_devices WHERE id=?').bind(id).first();
  if(action==='status')return reply({active:prior?.member===link.member});
+ if(action==='test'){
+   if(prior?.member!==link.member)return reply({},403);
+   await db.prepare('CREATE TABLE IF NOT EXISTS p03_tests(id TEXT PRIMARY KEY,at INTEGER)').run();
+   const now=Date.now();
+   const claim=await db.prepare('INSERT INTO p03_tests VALUES(?,?) ON CONFLICT(id) DO UPDATE SET at=excluded.at WHERE at<?').bind(id,now,now-60000).run();
+   if(!claim.meta.changes)return reply({},429);
+   const status=await deliver(endpoint,await credentials(env));
+   if(status===404||status===410)await db.prepare('DELETE FROM p03_devices WHERE id=? AND member=?').bind(id,link.member).run();
+   return reply({},status>=200&&status<300?200:502);
+ }
  if(action==='remove'){
    await db.prepare('DELETE FROM p03_devices WHERE id=? AND member=?').bind(id,link.member).run();return reply({active:false});
  }

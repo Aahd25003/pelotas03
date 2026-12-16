@@ -27,6 +27,7 @@ export default {
    if(ctx?.waitUntil)ctx.waitUntil(Promise.resolve().then(()=>broadcast(env,next,recipients(old,next,owner,env.ADMIN_EMAIL,application))).catch(()=>console.warn('Avisos indisponíveis')));
  },DB:env.DB,BUCKET:env.BUCKET||bucket(env.DB)},await identity(req,env.DB));
  }
+ if(['/instalar','/instalar/'].includes(url.pathname))return env.ASSETS.fetch(new Request(new URL('/',url),req));
  return env.ASSETS.fetch(req);
  }catch{return Response.json({error:'Serviço indisponível. Tente novamente.'},{status:503})}
  },
