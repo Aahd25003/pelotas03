@@ -1,0 +1,29 @@
+import {auth,identity} from './auth.js';
+import {handle} from './app/api/route.ts';
+import {ensureWeekly} from './app/api/weekly.js';
+function bucket(db){
+ return {
+ async get(k){const {results}=await db.prepare("SELECT data,mime FROM attachments WHERE key=? ORDER BY part").bind(k).all();
+ if(!results.length)return null;
+ return {body:new Blob(results.map(r=>new Uint8Array(r.data))),httpMetadata:{contentType:results[0].mime}}},
+ async put(k,data,opt){const bytes=new Uint8Array(await new Response(data).arrayBuffer());const ops=[];
+ for(let i=0;i<bytes.length;i+=400000)ops.push(db.prepare('INSERT INTO attachments VALUES(?,?,?,?)').bind(k,i,opt.httpMetadata.contentType,bytes.slice(i,i+400000).buffer));
+ await db.batch(ops)},
+ async delete(k){await db.prepare('DELETE FROM attachments WHERE key=?').bind(k).run()}
+ };
+}
+export default {
+ async fetch(req,env){
+ const url=new URL(req.url);
+ try{
+ if(url.pathname.startsWith('/auth/'))return await auth(req,env);
+ if(url.pathname==='/api'){
+ if(!env.DB)return Response.json({error:"Configuração em andamento."},{status:503});
+ if(req.method!=='GET'&&(req.method!=='POST'||req.headers.get("origin")!==url.origin))return new Response(null,{status:403});
+ return await handle(req,{...env,DB:env.DB,BUCKET:env.BUCKET||bucket(env.DB)},await identity(req,env.DB));
+ }
+ return env.ASSETS.fetch(req);
+ }catch{return Response.json({error:'Serviço indisponível. Tente novamente.'},{status:503})}
+ },
+ async scheduled(_,env){await ensureWeekly(env.DB)}
+}
