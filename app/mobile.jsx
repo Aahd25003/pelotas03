@@ -50,10 +50,40 @@ async function pushApi(action,endpoint){
   if(!res.ok)throw Error('Não foi possível confirmar os avisos. Verifica a conexão e o cadastro.');
   return res.json()
 }
-export function PushCard(){
+export function PushWelcome({member}){
+  const [open,show]=useState(false);
+  const key='p03-notify-v1-'+member;
+  useEffect(()=>{
+    let live=true;
+    async function invite(){
+      if(!navigator.onLine||!navigator.serviceWorker||!window.PushManager||!window.Notification||
+         Notification.permission==='denied'||(ios()&&!installed()))return;
+      try{
+        if(localStorage.getItem(key))return;
+        const reg=await navigator.serviceWorker.ready;
+        const sub=await reg.pushManager.getSubscription();
+        if(sub&&(await pushApi('status',sub.endpoint)).active)return;
+        if(live&&!localStorage.getItem(key))show(true);
+      }catch{}
+    }
+    const retry=()=>{if(installed())invite()};
+    retry();
+    window.addEventListener('appinstalled',invite);
+    window.addEventListener('online',retry);
+    return()=>{live=false;window.removeEventListener('appinstalled',invite);window.removeEventListener('online',retry)}
+  },[key]);
+  function dismiss(){try{localStorage.setItem(key,'seen')}catch{}show(false)}
+  if(!open)return null;
+  return <dialog aria-label="Avisos do Capítulo" onCancel={dismiss}
+    ref={el=>{if(el&&!el.open)el.showModal()}}
+    style={{width:'min(90vw,410px)',padding:0,border:0,borderRadius:22,background:'transparent',color:'inherit',boxShadow:'0 0 0 100vmax #08182e99'}}>
+    <PushCard dismiss={dismiss}/>
+  </dialog>
+}
+export function PushCard({dismiss}){
   const [active,A]=useState(false),[busy,B]=useState(false),[msg,M]=useState('');
   const can='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
-  useEffect(()=>{if(can)navigator.serviceWorker.ready.then(r=>r.pushManager.getSubscription()).then(async s=>{
+  useEffect(()=>{if(can&&!dismiss)navigator.serviceWorker.ready.then(r=>r.pushManager.getSubscription()).then(async s=>{
     if(s)A((await pushApi('status',s.endpoint)).active)
   }).catch(()=>M('Não foi possível verificar os avisos.'))},[]);
   async function toggle(){
@@ -73,8 +103,11 @@ export function PushCard(){
       await pushApi('add',sub.endpoint);A(true);M('Avisos ativados. Enviamos uma notificação de teste.');
     }catch(e){M(e.name==='Error'?e.message:'Confira a permissão de notificações e tente novamente.')}finally{B(false)}
   }
-  return <section><h2>Avisos no aparelho</h2>
+  return <section className={dismiss?'install03':undefined} style={dismiss?{margin:0}:undefined}>
+    <h2>{dismiss?(active?'Avisos ativados':'Quer receber avisos do Capítulo?'):'Avisos no aparelho'}</h2>
     <p>Um lembrete diário quando houver atividade amanhã, aniversário hoje ou mensalidade pendente no dia 5. A tela bloqueada não mostra nomes nem valores.</p>
-    {ios()&&!installed()?<p>Instala o app e abre pelo ícone para ativar os avisos.</p>:can?<button className="primary" disabled={busy} onClick={toggle}><Bell/>{busy?'Aguarde…':active?'Desativar avisos':'Ativar avisos'}</button>:<p>Este navegador não oferece notificações push.</p>}
-    {msg&&<p role="status">{msg}</p>}</section>
+    {dismiss&&(active||Notification.permission==="denied")?null:ios()&&!installed()?<p>Instala o app e abre pelo ícone para ativar os avisos.</p>:can?<button className="primary" disabled={busy} onClick={toggle}><Bell/>{busy?'Aguarde…':active?'Desativar avisos':'Ativar avisos'}</button>:<p>Este navegador não oferece notificações push.</p>}
+    {msg&&<p role="status">{msg}</p>}
+    {dismiss&&<><button disabled={busy} onClick={dismiss}>{active||msg?'Fechar':'Agora não'}</button>
+    <small>Podes mudar essa escolha em Configurações.</small></>}</section>
 }

@@ -1,5 +1,5 @@
 "use client";
-import {InstallCard} from "./mobile";
+import {InstallCard,PushWelcome} from "./mobile";
 import { eligible, validCohort } from "./registration";
 import { upcoming } from "./insights";
 import { norm } from "./reader";
@@ -788,6 +788,7 @@ export default function App() {
           </div>
         </div>
       </aside>
+      {active.some(m=>m.id===mid)&&<PushWelcome key={mid} member={mid}/>}
       <main key={page} className={"screen03 view" + page}>
         <div className="bar03">
           <div>
