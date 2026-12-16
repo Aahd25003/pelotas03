@@ -3372,3 +3372,20 @@ aside .profile small {
 .audit03 summary {font-weight:700;cursor:pointer}
 .audit03 .cohortFilters input {max-width:none;min-width:0}
 .audit03 .soft {margin-top:14px}
+
+.freq03 .freqFilters,.freq03 .freqMetrics{display:grid;gap:12px;margin:16px 0;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));align-items:end}
+.freq03 .freqFilters label{min-width:0;font-size:12px;color:var(--muted);display:grid;gap:6px}
+.freq03 .freqFilters :is(select,input){margin:0;width:100%;min-width:0;max-width:100%;height:44px;color:var(--ink);font-size:14px}
+.freq03 .freqMetrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.freqMetrics>div{border-radius:14px;background:var(--wash);padding:14px}
+.freqMetrics>div:first-child{background:#112949;color:#f1d08c}
+.freqMetrics b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.freq03 .freqMetrics>div:first-child small{color:#fff}
+.freq03 .freqLine{display:grid;grid-template-columns:60px minmax(0,1fr) 44px 58px;gap:8px;align-items:center;font-size:13px;padding:7px 0;font-variant-numeric:tabular-nums}
+.freqLine b,.freqLine small{text-align:right}
+.freq03 .freqLine progress{margin:0;width:100%;height:9px;accent-color:var(--tint)}
+.freq03 .freqNotice{position:static;display:grid;gap:6px;padding:14px;background:var(--wash);border-left:3px solid #cfaa60;border-radius:10px;margin:14px 0;width:auto;height:auto;color:inherit;overflow-wrap:anywhere}
+.freq03 summary{cursor:pointer;font-weight:700;padding:12px 0}
+.freqPerson{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.freqPerson small{display:block}
+@media(max-width:680px){.freq03 .freqMetrics,.freq03 .freqFilters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.freq03 .freqFilters label:nth-child(5){grid-column:1/-1}.freq03 .freqLine{grid-template-columns:54px minmax(0,1fr) 38px 48px;gap:5px;font-size:12px}.freq03 header{flex-wrap:wrap}}

@@ -144,3 +144,51 @@ export function consult({ data: d, mid }, question, day = today()) {
     );
   return "";
 }
+
+export function frequency(d, rights, mid, filters = {}, day = today()) {
+  const end = filters.end || day.slice(0,7);
+  const [year, month] = end.split("-").map(Number);
+  const months = Array.from({length:6}, (_,i) =>
+    new Date(Date.UTC(year,month-6+i,1)).toISOString().slice(0,7));
+  const members = d.members.filter(m => rights.call ?
+    (!filters.grade || m.grade === filters.grade) &&
+    (!filters.cohort || m.cohort === filters.cohort) &&
+    (!filters.id || m.id === filters.id) : mid && m.id === mid);
+  const lists = d.lists.filter(l => l.date && l.date <= day &&
+    l.date.slice(0,7) <= end && (!filters.recent || l.date >= months[0]))
+    .sort((a,b) => (b.date+(b.time||"")).localeCompare(a.date+(a.time||"")));
+  const valid = v => ["Presente","Ausente","Justificada"].includes(v);
+  function count(values) {
+    const present = values.filter(v => v==="Presente").length;
+    const absent = values.filter(v => v==="Ausente").length;
+    return {present, absent, justified:values.length-present-absent,
+      total:values.length, rate:values.length ? percent(values) : null};
+  }
+  const rows = members.map(m => {
+    const a = lists.map(l => l.marks?.[m.id]).filter(valid);
+    let streak = 0;
+    while (a[streak] === "Ausente") streak++;
+    return {m, ...count(a), streak};
+  }).filter(x => x.total).sort((a,b)=>a.m.name.localeCompare(b.m.name,"pt-BR"));
+  const records = lists.map(l=>({key:l.date.slice(0,7),
+    data:members.map(m=>l.marks?.[m.id]).filter(valid)})).filter(x=>x.data.length);
+  const series = months.map(key=>({key,...count(records.filter(x=>x.key===key).flatMap(x=>x.data))}));
+  const prev = series[4].rate, last = series[5].rate;
+  return {rows,series,summary:count(records.flatMap(x=>x.data)),calls:records.length,
+    delta:prev==null || last==null ? null : last-prev,
+    alerts:rights.manage ? rows.filter(x=>x.m.status==="Ativo" && x.streak>=3) : []};
+}
+
+export function frequencyCsv(report) {
+  const cell = value => {
+    const s = String(value ?? "");
+    return '"' + (/^\s*[=+@-]/.test(s) ? "'" : "") + s.replaceAll('"','""') + '"';
+  };
+  const numbers = x => [x.present,x.absent,x.justified,x.total,x.rate==null?"":x.rate+"%"];
+  const head = ["Presenças","Faltas","Justificadas","Registros","Frequência"];
+  return "\uFEFF"+[["Membro","Grau","Gestão de iniciação",...head],
+    ...report.rows.map(x=>[x.m.name,x.m.grade,x.m.cohort,...numbers(x)]),
+    ["Total","","",...numbers(report.summary)],[],["Mês",...head],
+    ...report.series.map(x=>[x.key,...numbers(x)])]
+    .map(row=>row.map(cell).join(";")).join("\r\n");
+}

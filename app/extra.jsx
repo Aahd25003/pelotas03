@@ -1,5 +1,5 @@
 import { Exit } from "./entry";
-import { overview, cashSeries, isMeeting, upcoming } from "./insights";
+import { frequency, frequencyCsv, overview, cashSeries, isMeeting, upcoming } from "./insights";
 import { grades, keyID, registration } from "./registration";
 import { createContext, useContext, useState, useEffect } from "react";
 import {
@@ -921,50 +921,67 @@ export function Attendance({ e }) {
   );
 }
 export function Stats() {
-  const { d, r, mid } = use(),
-    [id, I] = useState(""),
-    months = [
-      ...new Set(
-        d.lists.filter((x) => x.date <= today()).map((e) => e.date.slice(0, 7)),
-      ),
-    ]
-      .sort()
-      .slice(-8);
-  return (
-    <section>
-      <header>
-        <h2>Evolução da frequência</h2>
-        {r.call && (
-          <select value={id} onChange={(e) => I(e.target.value)}>
-            <option value="">Todos os membros</option>
-            {d.members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        )}
-      </header>
-      {!months.length && (
-        <p>A evolução mensal aparece após a primeira chamada.</p>
-      )}
-      {months.map((m) => {
-        const a = d.lists
-          .filter((e) => e.date <= today() && e.date.startsWith(m))
-          .flatMap((e) => (id ? [e.marks?.[id]] : Object.values(e.marks || {})))
-          .filter(Boolean);
-        return (
-          <div key={m}>
-            <small>
-              {when(m)} · {a.length ? percent(a) + "%" : "Sem registros"} ·{" "}
-              {a.filter((x) => x === "Justificada").length} justificadas
-            </small>
-            <progress max="100" value={percent(a)} />
-          </div>
-        );
-      })}
-    </section>
-  );
+  const {d,r,mid} = use();
+  const [f,set] = useState({});
+  const now = today().slice(0,7);
+  const end = f.end || now;
+  const a = frequency(d,r,mid,f);
+  const {summary:s,series,delta} = a;
+  const pct = n => n == null ? "—" : n+"%";
+  const group = d.members.filter(m=>(!f.grade || m.grade===f.grade) && (!f.cohort || m.cohort===f.cohort));
+  const cohorts = [...new Set(d.members.map(m=>m.cohort).filter(Boolean))].sort().reverse();
+  const select = (label,key,options,all) => <label>{label}
+    <select value={f[key]||""} onChange={e=>set({...f,id:"",[key]:e.target.value})}>
+      <option value="">{all}</option>
+      {options.map(([v,t])=><option key={v} value={v}>{t}</option>)}
+    </select></label>;
+  function download(){
+    const url=URL.createObjectURL(new Blob([frequencyCsv(a)],{type:"text/csv;charset=utf-8"}));
+    const link=document.createElement("a");
+    link.href=url;
+    link.download="frequencia-"+(f.recent?series[0].key:"inicio")+"-ate-"+end+".csv";
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),3000);
+  }
+  return <section className="freq03">
+    <header><h2>{r.call?"Análise de frequência":"Minha frequência"}</h2>
+      {!!s.total && <button onClick={download}><Download/>Exportar CSV</button>}
+    </header>
+    <div className="freqFilters">
+      <label>Até o mês<input type="month" max={now} min="1900-01" value={end}
+        onChange={e=>{const v=e.target.value;if(v>= "1900-01" && v<=now)set({...f,end:v})}}/></label>
+      {select("Período","recent",[["6","Últimos 6 meses"]],"Desde o início")}
+      {r.call && <>
+        {select("Grau","grade",grades.map(g=>[g,g]),"Todos os graus")}
+        {select("Gestão de iniciação","cohort",cohorts.map(c=>[c,c]),"Todas as gestões")}
+        {select("Membro","id",group.sort((x,y)=>x.name.localeCompare(y.name,"pt-BR")).map(m=>[m.id,m.name]),"Todos os membros")}
+      </>}
+      {Object.values(f).some(Boolean) && <button onClick={()=>set({})}>Limpar filtros</button>}
+    </div>
+    {!s.total ? <p className="empty">{d.lists.length?"Sem registros para estes filtros.":"A análise aparece após a primeira chamada."}</p> : <>
+      <div className="freqMetrics">
+        {[[pct(s.rate),"Frequência"],[s.present,"Presenças"],[s.absent,"Faltas"],[s.justified,"Justificadas"]].map(([n,t])=>
+          <div key={t}><b>{n}</b><small>{t}</small></div>)}
+      </div>
+      <small>{a.calls} {a.calls===1?"chamada":"chamadas"} · {s.total} registros. Justificadas entram no total. Sem marcação não conta.</small>
+      <h3>Evolução mensal</h3>
+      {series.map(x=><div className="freqLine" key={x.key}>
+        <span>{when(x.key)}</span><progress max="100" value={x.rate??0} aria-label={when(x.key)+" · "+(x.total?pct(x.rate):"Sem dados")}/>
+        <b>{pct(x.rate)}</b><small>{x.total?x.present+"/"+x.total:"—"}</small>
+      </div>)}
+      <p>{when(end)} em relação a {when(series[4].key)} · {delta==null?"Sem dados para comparar":(delta>0?"+":"")+delta+" p.p."}</p>
+      {!!a.alerts.length && <div className="freqNotice">
+        <b>Acompanhamento da diretoria</b>
+        {a.alerts.map(({m,streak})=><div key={m.id}>{m.name} · {streak} faltas seguidas</div>)}
+        <small>Últimas marcações do período. Uma justificativa interrompe a sequência.</small>
+      </div>}
+      {r.call && <details><summary>Por membro ({a.rows.length})</summary>
+        {a.rows.map(x=><div className="freqPerson" key={x.m.id}>
+          <div>{x.m.name}<small>{x.present} de {x.total} · {x.absent} faltas · {x.justified} justificadas</small></div>
+          <b>{pct(x.rate)}</b></div>)}
+      </details>}
+    </>}
+  </section>;
 }
 function Code({ payload }) {
   const q = qr(0, "M");
