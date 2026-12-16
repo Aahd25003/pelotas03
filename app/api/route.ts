@@ -381,6 +381,7 @@ export async function handle(req,env,u) {
 
         profile: "Perfil",
         record: "Registro",
+        syncCall: "Chamada atualizada",
         remove: "Exclusão",
         billing: "Mensalidades e Pix",
         policy: "Permissões",

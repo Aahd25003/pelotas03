@@ -152,7 +152,13 @@ export function mutate(d, b, r, mid, email) {
     me = d.members.find((m) => m.id === mid);
   const ref = () => crypto.randomUUID(),
     stamp = () => new Date().toISOString();
-  if (op === "record" || op === "remove") {
+  if(op==="syncCall"){
+    const list=d.lists.find(x=>x.id===id);
+    check(r.call && list && v.marks && typeof v.marks==="object" && !Array.isArray(v.marks));
+    const ids=new Set(d.members.map(m=>m.id));
+    check(Object.entries(v.marks).every(([key,value])=>ids.has(key)&&["Presente","Ausente","Justificada"].includes(value)),"Revise os membros da chamada.");
+    list.marks={...v.marks};
+  } else if (op === "record" || op === "remove") {
     check(Object.hasOwn(allowed, k));
     check(
       k === "history"
