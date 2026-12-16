@@ -105,7 +105,7 @@ export function PushCard({dismiss}){
   }
   return <section className={dismiss?'install03':undefined} style={dismiss?{margin:0}:undefined}>
     <h2>{dismiss?(active?'Avisos ativados':'Quer receber avisos do Capítulo?'):'Avisos no aparelho'}</h2>
-    <p>Um lembrete diário quando houver atividade amanhã, aniversário hoje ou mensalidade pendente no dia 5. A tela bloqueada não mostra nomes nem valores.</p>
+    <p>Recebe lembretes diários e avisos de mudanças na agenda, documentos, frequência, cadastro e tesouraria, conforme teu acesso. A tela bloqueada não mostra nomes nem valores.</p>
     {dismiss&&(active||Notification.permission==="denied")?null:ios()&&!installed()?<p>Instala o app e abre pelo ícone para ativar os avisos.</p>:can?<button className="primary" disabled={busy} onClick={toggle}><Bell/>{busy?'Aguarde…':active?'Desativar avisos':'Ativar avisos'}</button>:<p>Este navegador não oferece notificações push.</p>}
     {msg&&<p role="status">{msg}</p>}
     {dismiss&&<><button disabled={busy} onClick={dismiss}>{active||msg?'Fechar':'Agora não'}</button>
