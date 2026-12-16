@@ -1,0 +1,80 @@
+import {useState,useEffect} from 'react';
+import {Download, Bell, RefreshCw} from 'lucide-react';
+const ios=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+export function InstallCard({install,compact=false}){
+  const [done,D]=useState(!!installed()),[hidden,H]=useState(localStorage.getItem('p03-install')==='later'),[guide,G]=useState(false);
+  useEffect(()=>{const ok=()=>D(true);window.addEventListener('appinstalled',ok);return()=>window.removeEventListener('appinstalled',ok)},[]);
+  if(compact&&(done||hidden||(!ios()&&!install&&!/Android/.test(navigator.userAgent))))return null;
+  async function promptInstall(){
+    if(!install||ios()||guide)return G(true);
+    try{await install.prompt();if((await install.userChoice).outcome==='accepted')D(true);else G(true)}catch{G(true)}
+  }
+  return <section className="install03">
+    <div className="intro03"><img width="50" height="50" src="/icon-192.png" alt=""/><div>
+    <h2>{done?'Pelotas 03 instalado':'Pelotas 03 na tela inicial'}</h2>
+    <small>{done?'As atualizações chegam pelo próprio aplicativo.':'Abre direto pelo ícone, sem precisar de uma loja.'}</small></div></div>
+    {!done&&<>
+      {(!install||ios()||guide)&&<p>{ios()?'No Safari, toca em Compartilhar → Adicionar à Tela de Início. Se aparecer, ativa “Abrir como App” e toca em Adicionar.':'No Chrome, abre o menu ⋮ e escolhe Adicionar à tela inicial → Instalar aplicativo. No computador, procura o ícone de instalação na barra de endereço.'}</p>}
+      <div className="actions">
+      {install&&!ios()&&!guide&&<button className="primary" onClick={promptInstall}><Download/>Instalar aplicativo</button>}
+      {compact&&<button onClick={()=>{localStorage.setItem('p03-install','later');H(true)}}>Agora não</button>}
+      </div>
+    </>}
+  </section>
+}
+export function Updates(){
+  const [waiting,W]=useState(null),[offline,O]=useState(!navigator.onLine);
+  useEffect(()=>{
+    const network=()=>O(!navigator.onLine);
+    let reg,live=true;
+    function watch(){const sw=reg.installing;if(sw)sw.addEventListener('statechange',()=>{if(live&&sw.state==='installed'&&navigator.serviceWorker.controller)W(sw)})}
+    function check(){if(document.visibilityState==='visible'&&navigator.onLine)reg?.update().catch(()=>{})}
+    navigator.serviceWorker?.register('/sw.js',{updateViaCache:'none'}).then(x=>{
+      if(!live)return;reg=x;if(x.waiting)W(x.waiting);watch();reg.addEventListener('updatefound',watch)
+    }).catch(()=>{});
+    window.addEventListener('online',network);window.addEventListener('offline',network);
+    document.addEventListener('visibilitychange',check);
+    return()=>{live=false;reg?.removeEventListener('updatefound',watch);window.removeEventListener('online',network);window.removeEventListener('offline',network);document.removeEventListener('visibilitychange',check)}
+  },[]);
+  if(offline)return <div className="banner03" role="status">Sem internet · Podes continuar uma chamada já aberta. Mantém o app aberto até sincronizar.</div>;
+  if(!waiting)return null;
+  return <div className="banner03">Nova versão disponível<button onClick={()=>{
+    if(!confirm('Salva as alterações antes de atualizar. Recarregar agora?'))return;
+    if(waiting.state==='activated'||waiting.state==='redundant')return location.reload();
+    navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});waiting.postMessage('update03')
+  }}><RefreshCw size={15}/>Atualizar</button></div>
+}
+async function pushApi(action,endpoint){
+  const res=await fetch('/push',{method:'POST',headers:{'Content-Type':'application/json','x-capitulo':'03'},body:JSON.stringify({action,endpoint})});
+  if(!res.ok)throw Error('Não foi possível confirmar os avisos. Verifica a conexão e o cadastro.');
+  return res.json()
+}
+export function PushCard(){
+  const [active,A]=useState(false),[busy,B]=useState(false),[msg,M]=useState('');
+  const can='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+  useEffect(()=>{if(can)navigator.serviceWorker.ready.then(r=>r.pushManager.getSubscription()).then(async s=>{
+    if(s)A((await pushApi('status',s.endpoint)).active)
+  }).catch(()=>M('Não foi possível verificar os avisos.'))},[]);
+  async function toggle(){
+    B(true);M('');
+    try{
+      if(!active&&await Notification.requestPermission()!=='granted')throw Error('Permite as notificações nas configurações do navegador ou do aparelho.');
+      const reg=await navigator.serviceWorker.getRegistration();
+      if(!reg?.active)throw Error('Reabre o aplicativo conectado à internet.');
+      let sub=await reg.pushManager.getSubscription();
+      if(active){
+        if(sub){await pushApi('remove',sub.endpoint);await sub.unsubscribe()}
+        A(false);M('Avisos desligados neste aparelho.');return
+      }
+      const {key}=await pushApi('key');
+      const raw=Uint8Array.from(atob(key.replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0));
+      if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw});
+      await pushApi('add',sub.endpoint);A(true);M('Avisos ativados. Enviamos uma notificação de teste.');
+    }catch(e){M(e.name==='Error'?e.message:'Confira a permissão de notificações e tente novamente.')}finally{B(false)}
+  }
+  return <section><h2>Avisos no aparelho</h2>
+    <p>Um lembrete diário quando houver atividade amanhã, aniversário hoje ou mensalidade pendente no dia 5. A tela bloqueada não mostra nomes nem valores.</p>
+    {ios()&&!installed()?<p>Instala o app e abre pelo ícone para ativar os avisos.</p>:can?<button className="primary" disabled={busy} onClick={toggle}><Bell/>{busy?'Aguarde…':active?'Desativar avisos':'Ativar avisos'}</button>:<p>Este navegador não oferece notificações push.</p>}
+    {msg&&<p role="status">{msg}</p>}</section>
+}

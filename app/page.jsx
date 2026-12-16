@@ -1,4 +1,5 @@
 "use client";
+import {InstallCard} from "./mobile";
 import { eligible, validCohort } from "./registration";
 import { upcoming } from "./insights";
 import { norm } from "./reader";
@@ -128,7 +129,7 @@ export default function App() {
   }, []);
   const [chat, setChat] = useState([]);
   const [state, S] = useState(),
-    [page, P] = useState(0),
+    [page, P] = useState(location.hash==="#avisos"?13:0),
     [modal, M] = useState(),
     [menu, N] = useState(false),
     [err, E] = useState(""),
@@ -149,6 +150,42 @@ export default function App() {
     [mute, Muted] = useState(false),
     [toast, Toast] = useState(""),
     [apply, ApplySet] = useState(false);
+  const [pending,Pending]=useState(()=>{
+    try{return JSON.parse(sessionStorage.getItem("p03-call"))}catch{return null}
+  });
+  function queueCall(item){
+    try{if(item)sessionStorage.setItem("p03-call",JSON.stringify(item));else sessionStorage.removeItem("p03-call")}catch{}
+    Pending(item);
+  }
+  useEffect(()=>{
+    const msg=e=>{if(e.data==="alerts03")go(13)};
+    navigator.serviceWorker?.addEventListener("message",msg);
+    return ()=>navigator.serviceWorker?.removeEventListener("message",msg)
+  },[]);
+  useEffect(()=>{
+    if(!state||!pending||pending.owner!==state.email||!state.rights.call||pending.conflict)return;
+    let sending=false;
+    async function sync(){
+      if(sending||!navigator.onLine)return;
+      sending=true;
+      try{
+        const res=await fetch("/api",{cache:"no-store"});
+        if(!res.ok)return;
+        const current=await res.json(),list=current.data.lists.find(x=>x.id===pending.id);
+        if(current.email!==pending.owner||!current.rights.call)return;
+        if(!list||JSON.stringify(list.marks||{})!==pending.base){
+          queueCall({...pending,conflict:true});S(current);return;
+        }
+        const reply=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json","x-capitulo":"03"},
+          body:JSON.stringify({action:"portal",op:"syncCall",id:pending.id,rev:current.rev,values:{marks:pending.marks}})});
+        if(!reply.ok){queueCall({...pending,conflict:true});return}
+        queueCall(null);Toast("Chamada sincronizada");await load()
+      }catch{}finally{sending=false}
+    }
+    sync();window.addEventListener("online",sync);
+    const t=setInterval(sync,30000);
+    return()=>{clearInterval(t);window.removeEventListener("online",sync)}
+  },[pending,state?.email,state?.rights?.call]);
   function setTheme(t) {
     localStorage.setItem("p03-theme", t);
     themeSet(t);
@@ -176,7 +213,8 @@ export default function App() {
     load().catch((e) => E(e.message));
     themeSet(localStorage.getItem("p03-theme") || "Automático");
     Muted(localStorage.getItem("p03-mute") === "true");
-    navigator.serviceWorker?.register("/sw.js").catch(() => {});
+    const reconnect=()=>{if(!document.querySelector(".screen03"))load().catch(e=>E(e.message))};
+    window.addEventListener("online",reconnect);
     const revoke = async () => {
       if (document.visibilityState !== "visible") return;
       try {
@@ -223,6 +261,7 @@ export default function App() {
     addEventListener("keydown", keys);
     return () => {
       clearInterval(timer);
+      window.removeEventListener("online",reconnect);
       removeEventListener("beforeinstallprompt", onInstall);
       removeEventListener("keydown", keys);
     };
@@ -288,6 +327,7 @@ export default function App() {
     ) : (
       <Entry disabled />
     );
+  if (!state && !navigator.onLine) return <div className="offline03"><img src="/brasao.svg" width="100" alt=""/><h2>Pelotas 03</h2><p>Conecta à internet para abrir teus dados.</p><button className="primary" onClick={()=>location.reload()}>Tentar novamente</button></div>;
   if (!state) return <Entry error={err} />;
   const { data: d, role, email, mid } = state,
     admin = role === "Administrador",
@@ -401,20 +441,20 @@ export default function App() {
     if (i === 1 && !validCohort(v.cohort))
       return E("Use uma gestão como 2026/2.");
     if (i === 7) return save({ ...d, term: v.term });
-    if (i === 3)
-      return save({
-        ...d,
-        lists: lists.map((e) =>
-          e.id === x.id
-            ? {
-                ...e,
-                marks: Object.fromEntries(
-                  Object.entries(v).filter(([, s]) => s),
-                ),
-              }
-            : e,
-        ),
+    if (i === 3) {
+      if(pending?.owner===email && pending.id!==x.id)return E("Sincronize a chamada pendente primeiro.");
+      const original=d.lists.find(l=>l.id===x.id);
+      if(original&&JSON.stringify(original.marks||{})!==JSON.stringify(x.marks||{}))return E("A lista mudou. Reabra a chamada para conferir.");
+      if(!original)return E("Lista indisponível.");
+      const marks=Object.fromEntries(Object.entries(v).filter(([,s])=>s));
+      if(!navigator.onLine){
+        queueCall({owner:email,id:x.id,base:JSON.stringify(original.marks||{}),marks});
+        M(null);P(3);return
+      }
+      return perform({action:"portal",op:"syncCall",id:x.id,rev:state.rev,values:{marks}}).then(ok=>{
+        if(ok){M(null);if(pending?.id===x.id)queueCall(null)}
       });
+    }
     if (i === 8 || (i === 5 && x.type === "Mensalidade")) {
       const ids = v.member === "all" ? active.map((m) => m.id) : [v.member];
       if (!ids.length) return E("Cadastre membros ativos primeiro.");
@@ -757,6 +797,14 @@ export default function App() {
           </div>
           <Tools />
         </div>
+        {page===0&&<InstallCard compact install={install}/>}
+        {pending?.owner===email && r.call && <section>
+          <h2>Chamada pendente</h2>
+          <p>{pending.conflict?"A lista mudou ou não foi possível salvar. Confere as marcações antes de reenviar.":"Mantém esta aba aberta. A sincronização é automática quando a internet voltar."}</p>
+          {pending.conflict&&<>{Object.entries(pending.marks).map(([id,v])=><p key={id}>{name(id)} · {v}</p>)}
+          <button onClick={()=>{const l=d.lists.find(x=>x.id===pending.id);if(l)open(3,l)}}>Revisar lista atual</button></>}
+          <button onClick={()=>{if(confirm("Descartar a chamada pendente deste aparelho?"))queueCall(null)}}>Descartar rascunho</button>
+        </section>}
         <header className="title">
           <h1>{labels[page]}</h1>
           {page === 0 ? (
@@ -1537,7 +1585,7 @@ export default function App() {
             })()}
             {err && <p className="error">{err}</p>}
             <button className="primary" disabled={busy}>
-              {busy ? "Salvando…" : "Salvar"}
+              {busy ? "Salvando…" : modal.i===3&&!navigator.onLine?"Guardar para sincronizar":"Salvar"}
             </button>
           </form>
         </div>

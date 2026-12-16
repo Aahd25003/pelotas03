@@ -1,3 +1,4 @@
+import {InstallCard,PushCard} from "./mobile";
 import {compose,kinds,wordFile,numberLine,foot} from "./documents.js";
 import { Exit } from "./entry";
 import { frequency, frequencyCsv, overview, cashSeries, isMeeting, upcoming } from "./insights";
@@ -1745,18 +1746,8 @@ function Config() {
         <Action onClick={() => go(7)}>Editar meu perfil</Action>
         <Exit />
       </section>
-      <section>
-        <h2>Instalar no celular</h2>
-        <p>
-          No Android, use o menu do Chrome e escolha instalar ou adicionar à
-          tela inicial. No iPhone, abra no Safari e use Compartilhar → Adicionar
-          à Tela de Início. É necessário estar conectado para consultar
-          registros.
-        </p>
-        {install && (
-          <Action onClick={() => install.prompt()}>Instalar aplicativo</Action>
-        )}
-      </section>
+      <InstallCard install={install}/>
+      <PushCard/>
       {r.finance && (
         <section>
           <h2>Mensalidades e Pix</h2>

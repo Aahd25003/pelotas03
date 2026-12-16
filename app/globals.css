@@ -3400,3 +3400,14 @@ aside .profile small {
 .gen03 [role=status]{border-left:3px solid #bf994d;padding:12px;background:var(--wash)}
 @media(max-width:650px){.gen03 form{grid-template-columns:minmax(0,1fr)}.gen03 :is(input,select,textarea){font-size:16px}}
 @media print{.letter>div{orphans:3;widows:3}.letter h1{break-after:avoid}.letter>div:last-child{break-inside:avoid}}
+
+.install03 .intro03{display:flex;gap:14px;align-items:center;margin-bottom:12px}
+.install03 .intro03 img{border-radius:14px;box-shadow:0 3px 10px #10274620}
+.install03 .intro03 h2{margin:0 0 4px;font-size:17px}
+.install03 p{line-height:1.6}
+.install03 .actions{flex-wrap:wrap}
+.screen03>.install03{margin-bottom:18px}
+.banner03{position:fixed;inset:auto 12px calc(88px + env(safe-area-inset-bottom));margin:auto;z-index:80;display:flex;align-items:center;justify-content:space-between;max-width:440px;padding:12px 18px;border-radius:15px;background:#102746;color:white;box-shadow:0 6px 24px #061a3540;line-height:1.45}
+.banner03 button{color:#ffdb8d}
+.offline03{min-height:100dvh;background:#102746;color:white;display:grid;place-content:center;justify-items:center;padding:30px;text-align:center}
+@media print{.banner03,.install03{display:none!important}}
