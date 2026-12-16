@@ -1,0 +1,95 @@
+import {SignJWT,base64url} from 'jose';
+import {identity} from './auth.js';
+import {seal,unseal} from './app/api/cloud.js';
+import {today} from './app/core.js';
+
+const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
+const privateTable='CREATE TABLE IF NOT EXISTS p03_push_keys(id INTEGER PRIMARY KEY, sealed TEXT NOT NULL)';
+const deviceTable="CREATE TABLE IF NOT EXISTS p03_devices(id TEXT PRIMARY KEY, member TEXT NOT NULL, sealed TEXT NOT NULL, last TEXT DEFAULT '', checked INTEGER DEFAULT 0)";
+async function setup(db){
+ await db.prepare(privateTable).run();
+ await db.prepare(deviceTable).run();
+}
+async function credentials({DB:db,AI_CONFIG_KEY:secret}){
+ let row=await db.prepare('SELECT sealed FROM p03_push_keys WHERE id=1').first();
+ if(!row){
+   const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+   const record={key:base64url.encode(new Uint8Array(await crypto.subtle.exportKey('raw',pair.publicKey))),jwk:await crypto.subtle.exportKey('jwk',pair.privateKey)};
+   await db.prepare('INSERT OR IGNORE INTO p03_push_keys VALUES(1,?)').bind(await seal(secret,record)).run();
+   row=await db.prepare('SELECT sealed FROM p03_push_keys WHERE id=1').first();
+ }
+ return unseal(secret,row.sealed);
+}
+export function allowedEndpoint(s){
+ try{
+   const u=new URL(s);
+   return typeof s==='string'&&s.length<3000&&u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&!u.hash&&
+   ['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com','push.services.mozilla.com','wns2-bl2p.notify.windows.com'].includes(u.hostname)&&u.pathname.length>1;
+ }catch{return false}
+}
+async function deliver(endpoint,keys){
+ if(!allowedEndpoint(endpoint))return 410;
+ const key=await crypto.subtle.importKey('jwk',keys.jwk,{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
+ const jwt=await new SignJWT({}).setProtectedHeader({typ:'JWT',alg:'ES256'}).setSubject('https://pelotas03.pages.dev/').setAudience(new URL(endpoint).origin).setExpirationTime('1h').sign(key);
+ const res=await fetch(endpoint,{method:'POST',redirect:'error',headers:{TTL:'14400',Authorization:'vapid t='+jwt+', k='+keys.key},body:new Uint8Array(0),signal:AbortSignal.timeout(6500)});
+ return res.status;
+}
+export function due(d,member,day){
+ const tomorrow=new Date(Date.parse(day)+86400000).toISOString().slice(0,10);
+ return d.events.some(e=>e.date===tomorrow && e.status!=='Cancelado')||
+ d.members.some(m=>m.status==='Ativo'&&m.birthday?.slice(0,5)===day.slice(5))||
+ (day.endsWith('-05')&&d.money.some(m=>m.member===member&&m.type==='Mensalidade'&&m.paid==='Pendente'&&m.month<=day.slice(0,7)));
+}
+const deviceId=async endpoint=>base64url.encode(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(endpoint))));
+export async function pushRoute(req,env){
+ const db=env.DB,secret=env.AI_CONFIG_KEY;
+ if(req.method!=='POST'||req.headers.get('origin')!==new URL(req.url).origin||req.headers.get('x-capitulo')!=='03')return reply({},403);
+ const u=await identity(req,db);
+ if(!u)return reply({},401);
+ const d=JSON.parse((await db.prepare('SELECT data FROM chapter WHERE id=1').first()).data);
+ const link=d.access.find(x=>x.userId===u.userId)||d.access.find(x=>!x.userId&&u.email.endsWith('@gmail.com')&&x.email.toLowerCase()===u.email);
+ if(!link||!d.members.some(m=>m.id===link.member&&m.status==='Ativo'))return reply({},403);
+ const {action,endpoint}=await req.json();
+ await setup(db);
+ if(action==='key')return reply({key:(await credentials(env)).key});
+ if(!allowedEndpoint(endpoint))return reply({},400);
+ const id=await deviceId(endpoint);
+ const prior=await db.prepare('SELECT member,checked FROM p03_devices WHERE id=?').bind(id).first();
+ if(action==='status')return reply({active:prior?.member===link.member});
+ if(action==='remove'){
+   await db.prepare('DELETE FROM p03_devices WHERE id=? AND member=?').bind(id,link.member).run();return reply({active:false});
+ }
+ if(action!=='add')return reply({},400);
+ const count=await db.prepare('SELECT count(*) AS total FROM p03_devices WHERE member=?').bind(link.member).first();
+ if(!prior&&count.total>=5)return reply({},429);
+ if(prior?.member===link.member)return reply({active:true});
+ const keys=await credentials(env);
+ const status=await deliver(endpoint,keys);
+ if(status<200||status>=300)return reply({},502);
+ await db.prepare('INSERT OR REPLACE INTO p03_devices(id,member,sealed) VALUES(?,?,?)').bind(id,link.member,await seal(secret,{endpoint,user:link.id})).run();
+ return reply({active:true});
+}
+export async function daily(env,now=Date.now(),day=today()){
+ const db=env.DB;
+ await setup(db);
+ const hour=new Date(now-10800000).getUTCHours();
+ if(hour<9||hour>=19)return reply({status:'outside-window'});
+ const devices=(await db.prepare('SELECT id,member,sealed FROM p03_devices WHERE last<>? AND checked<? LIMIT 10').bind(day,now-600000).all()).results;
+ if(!devices.length)return reply({status:'ok'});
+ const d=JSON.parse((await db.prepare('SELECT data FROM chapter WHERE id=1').first()).data);
+ const keys=await credentials(env);
+ let errors=0;
+ for(const row of devices){
+   const claim=await db.prepare('UPDATE p03_devices SET checked=? WHERE id=? AND last<>? AND checked<?').bind(now,row.id,day,now-600000).run();
+   if(!claim.meta.changes)continue;
+   try{
+     const {endpoint,user}=await unseal(env.AI_CONFIG_KEY,row.sealed);
+     const valid=d.members.some(m=>m.id===row.member&&m.status==='Ativo')&&d.access.some(a=>a.id===user&&a.member===row.member);
+     const status=!valid?410:due(d,row.member,day)?await deliver(endpoint,keys):204;
+     if([404,410].includes(status))await db.prepare('DELETE FROM p03_devices WHERE id=?').bind(row.id).run();
+     else if(status>=200&&status<300)await db.prepare('UPDATE p03_devices SET last=? WHERE id=?').bind(day,row.id).run();
+     else errors++;
+   }catch{errors++}
+ }
+ return reply({status:errors?'retry':devices.length===10?'more':'ok'});
+}

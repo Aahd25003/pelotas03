@@ -54,6 +54,51 @@ assert.equal(admin.role,'Administrador');assert.equal(admin.requests.length,1);
 assert.equal((await api({action:'portal',op:'grant',rev:admin.rev,values:{email:sent.email,requestId:sent.requestId,member:'new'}})).status,200);
 sqlite.exec("UPDATE sessions SET email='teste@gmail.com',uid='google:123'");
 const member=await (await api()).json();assert.equal(member.role,'Membro');assert.equal(member.data.members[0].position,'Sem cargo');
+import {allowedEndpoint,daily,due} from './push.js';
+import vm from 'node:vm';
+{
+ const oldFetch=globalThis.fetch;
+ const endpoint='https://fcm.googleapis.com/fcm/send/example';
+ const push=(action,ep=endpoint,s=session)=>worker.fetch(req('/push',s,{action,endpoint:ep}),env);
+ env.AI_CONFIG_KEY='ab'.repeat(32);
+ assert.equal((await push('key',endpoint,'')).status,401);
+ assert.equal((await push('add','https://example.org/test')).status,400);
+ assert.equal(allowedEndpoint('https://web.push.apple.com/test'),true);
+ const key=(await (await push('key')).json()).key;
+ assert.equal(key.length,87);
+ let deliveries=0;
+ globalThis.fetch=async(url,opt)=>{
+   assert.equal(url,endpoint);assert.ok(opt.headers.Authorization.endsWith('k='+key));deliveries++;return new Response('',{status:201})
+ };
+ try{
+   assert.equal((await push('add')).status,200);
+   assert.equal((await (await push('status')).json()).active,true);
+   assert.equal(deliveries,1);
+   const when=Date.parse('2027-12-05T13:00:00Z');
+   await daily(env,when,'2027-12-05');await daily(env,when+1000000,'2027-12-05');
+   assert.equal(deliveries,2);
+   assert.equal((await push('remove')).status,200);
+   assert.equal((await (await push('status')).json()).active,false);
+ }finally{globalThis.fetch=oldFetch}
+ const d={events:[],members:[],money:[{type:'Mensalidade',paid:'Pendente',month:'2027-02',member:'a'}]};
+ assert.ok(due(d,'a','2027-02-05'));assert.ok(!due(d,'b','2027-02-05'));
+ d.events.push({date:'2028-01-01'});assert.ok(due(d,'b','2027-12-31'));
+ const data={members:[{id:'a'}],lists:[{id:'l',marks:{}}]};
+ const body={op:'syncCall',id:'l',values:{marks:{a:'Presente'}}};
+ assert.throws(()=>mutate(data,body,{call:false}));
+ mutate(data,body,{call:true});
+ assert.equal(data.lists[0].marks.a,'Presente');
+ assert.equal((await api({action:'portal',...body,rev:-1})).status,409);
+ const events={},self={location:{origin},addEventListener:(k,f)=>events[k]=f};
+ const cache={match:async path=>'offline '+path};
+ vm.runInNewContext(fs.readFileSync('dist/sw.js','utf8'),{self,URL,caches:{open:async()=>cache}});
+ for(const path of ['/api','/auth/start','/push','/api?file=1','/portal.js','/']){
+   let result;
+   events.fetch({request:new Request(origin+path),respondWith:value=>result=value});
+   assert.equal(await result,['/portal.js','/'].includes(path)?'offline '+path:undefined);
+ }
+ console.log('OK: cache offline, permissão de chamada, conflito, inscrição, VAPID simulado, avisos e cancelamento');
+}
 await auth(req('/auth/logout',session,{}),env);
 assert.equal((await api()).status,401);
 console.log('OK: assinatura local, nonce, repetição, e-mail, audiência, sessão, aprovação, cargo e logout');

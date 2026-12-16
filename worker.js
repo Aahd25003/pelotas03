@@ -1,3 +1,4 @@
+import {pushRoute,daily} from "./push.js";
 import {auth,identity} from './auth.js';
 import {handle} from './app/api/route.ts';
 import {ensureWeekly} from './app/api/weekly.js';
@@ -16,6 +17,8 @@ export default {
  async fetch(req,env){
  const url=new URL(req.url);
  try{
+ if(url.pathname==="/push")return await pushRoute(req,env);
+ if(url.pathname==="/reminders"&&req.method==="GET")return await daily(env);
  if(url.pathname.startsWith('/auth/'))return await auth(req,env);
  if(url.pathname==='/api'){
  if(!env.DB)return Response.json({error:"Configuração em andamento."},{status:503});

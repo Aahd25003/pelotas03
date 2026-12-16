@@ -2,6 +2,7 @@ import {useEffect,useState,useRef} from 'react';
 export async function post(path,body={}){
  const r=await fetch('/auth/'+path,{method:'POST',headers:{'Content-Type':'application/json','x-capitulo':'03'},body:JSON.stringify(body)});
  if(!r.ok)throw Error('Não foi possível confirmar a sessão. Tente novamente.');
+ if(path==="logout"){sessionStorage.removeItem("p03-call");try{const sub=await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();await sub?.unsubscribe()}catch{}}
  location.replace('/');
 }
 export function Google(){
