@@ -86,3 +86,31 @@ import { frequency, frequencyCsv } from './app/insights.js';
  assert.equal(run().summary.total,9);
  console.log('OK: filtros, virada do ano, comparação, justificativas, alertas, privacidade e CSV');
 }
+
+import {compose,wordFile,kinds} from './app/documents.js';
+import {mutate} from './app/api/portal.js';
+import {unzipSync,strFromU8} from 'fflate';
+{
+ const d={term:'2027/1',members:[{id:'a',name:'Teste & <A>'}],lists:[{id:'l',name:'Sessão',date:'2025-03-01',marks:{a:'Presente'}}],events:[],docs:[],money:[
+ {type:'Receita',date:'2025-03-10',value:30},{type:'Despesa',date:'2025-03-11',value:5},
+ {type:'Mensalidade',date:'2025-03-01',value:99,paid:'Pendente'}]};
+ const r={secretary:true,finance:true,admin:true};
+ const f={title:'Sessão',recipient:'Diretoria',signer:'',office:'',notes:'Teste',month:'2025-03',member:'a',event:'l',kind:kinds[4]};
+ for(const kind of kinds)assert.ok(compose(d,r,{...f,kind}).length);
+ assert.match(compose(d,r,{...f,kind:kinds[6]}),/25,00/);
+ assert.throws(()=>compose(d,{secretary:true},{...f,kind:kinds[6]}));
+ assert.throws(()=>compose(d,{},f));
+ const doc={kind:f.kind,title:f.title,text:compose(d,r,f),level:'Secretaria'};
+ const save={op:'record',k:'docs',values:doc};
+ assert.throws(()=>mutate(d,save,{}));
+ mutate(d,save,r);
+ assert.match(d.docs[0].serial,/^001\//);
+ mutate(d,{...save,id:d.docs[0].id},r);
+ assert.equal(d.docSerial,1);
+ const bytes=wordFile(d.docs[0],new Uint8Array(fs.readFileSync('public/logo.jpeg')));
+ const xml=strFromU8(unzipSync(bytes)['word/document.xml']);
+ assert.ok(xml.includes('Teste &amp; &lt;A&gt;') && xml.includes(d.docs[0].serial));
+ d.lists[0].date='2099-01-01';assert.throws(()=>compose(d,r,f));
+ d.lists[0].date='2025-03-01';d.lists[0].marks.a='Ausente';assert.throws(()=>compose(d,r,f));
+ console.log('OK: sete modelos, visibilidade, numeração, presença, financeiro e Word');
+}
