@@ -1,3 +1,4 @@
+import {compose,kinds,wordFile,numberLine,foot} from "./documents.js";
 import { Exit } from "./entry";
 import { frequency, frequencyCsv, overview, cashSeries, isMeeting, upcoming } from "./insights";
 import { grades, keyID, registration } from "./registration";
@@ -387,11 +388,24 @@ export function Mobile() {
 export function Papers() {
   const { paper, setPaper } = use();
   if (!paper) return null;
+  const doc=paper[2] || {title:paper[0],text:paper[1],kind:"Documento"};
+  async function downloadWord(){
+    try {
+      const res=await fetch("/logo.jpeg");
+      if(!res.ok)throw Error();
+      const file=wordFile(doc,new Uint8Array(await res.arrayBuffer()));
+      const a=document.createElement("a");
+      a.download=(doc.kind+"-"+(doc.serial||"minuta")).replaceAll("/","-")+".docx";
+      a.href=URL.createObjectURL(new Blob([file],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}));
+      a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    }catch{alert("Não foi possível gerar o Word. Confira a conexão e tente de novo.")}
+  }
   return (
     <div className="overlay">
       <section className="sheet">
         <header>
           <button onClick={() => setPaper(null)}>Fechar</button>
+          {paper[2]&&<button onClick={downloadWord}><Download/>Word</button>}
           <button className="primary" onClick={() => window.print()}>
             <Printer />
             Imprimir / Salvar PDF
@@ -401,8 +415,10 @@ export function Papers() {
           <img src="/logo.jpeg" width="76" />
           <small>ORDEM DEMOLAY • PELOTAS</small>
           <h2>Capítulo Pelotas nº 03</h2>
-          <h1>{paper[0]}</h1>
-          <div>{paper[1]}</div>
+          {paper[2] && <div style={{textAlign:"center",color:"#895d18",borderTop:"1px solid #baa06b",marginTop:16}}>{numberLine(doc)}</div>}
+          <h1 style={{textAlign:"center",overflowWrap:"anywhere"}}>{paper[0]}</h1>
+          <div style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",textAlign:doc.kind==="Certificado"?"center":"left"}}>{paper[1]}</div>
+          {paper[2]&&<div style={{marginTop:32,borderTop:"1px solid #baa06b",textAlign:"center",fontSize:12}}>{foot}</div>}
         </div>
       </section>
     </div>
@@ -468,7 +484,7 @@ const fields = {
     [
       "kind",
       "Tipo",
-      ["Ata", "Ofício", "Informativo", "Convocação", "Relatório", "Material"],
+      [...kinds, "Relatório", "Material"],
     ],
     ["level", "Visibilidade", ["Secretaria", "Administrador", "Todos"]],
     ["text", "Conteúdo", "area"],
@@ -1128,6 +1144,66 @@ export function Finance() {
     </section>
   );
 }
+function Generator(){
+  const {d,r,run,setPaper}=use();
+  const [f,F]=useState({kind:"Ata",title:"",event:"",member:"",recipient:"",month:monthNow(),notes:"",signer:"",office:""});
+  const [text,T]=useState(""),[msg,M]=useState(""),[saving,S]=useState(false);
+  const declaration=f.kind===kinds[4],certificate=f.kind===kinds[5],finance=f.kind===kinds[6];
+  const sources=declaration?d.lists.filter(x=>x.date<=today()):[...d.lists,...d.events];
+  const event=sources.find(x=>x.id===f.event);
+  const change=patch=>{F({...f,...patch});M("")};
+  const input=(key,label,placeholder="")=><label>{label}<input value={f[key]} maxLength={200} placeholder={placeholder} onChange={e=>change({[key]:e.target.value})}/></label>;
+  const doc={title:f.title.trim()||event?.name||f.kind,kind:f.kind,text,term:d.term,date:today(),level:finance?"Administrador":"Secretaria"};
+  async function save(){
+    if(saving||!text.trim()||text.length>15000||!confirm("Conferiu o texto e os nomes? Salvar e atribuir um número na biblioteca com acesso para "+doc.level+"?"))return;
+    S(true);
+    try{
+      if(await run("record",doc,null,"docs")){
+        T("");M("Documento numerado. Abra o primeiro item da biblioteca para baixar a versão final.");
+        F({...f,title:"",event:"",member:"",recipient:"",notes:""});
+      }
+    }finally{S(false)}
+  }
+  return <section className="gen03">
+    <h2>Gerador de documentos</h2>
+    <p>Escolha o modelo, confira os dados e revise o texto antes de numerar.</p>
+    {!text?<form className="plain" onSubmit={e=>{
+      e.preventDefault();
+      try{const v=compose(d,r,{...f,title:doc.title});T(v);M("")}catch(err){M(err.message)}
+    }}>
+      <label>Modelo<select value={f.kind} onChange={e=>change({kind:e.target.value,member:"",event:"",notes:"",title:"",recipient:""})}>
+        {kinds.filter(k=>k!==kinds[6]||r.finance).map(k=><option key={k}>{k}</option>)}
+      </select></label>
+      {input("title",f.kind==="Ofício"?"Assunto":"Título",event?.name||f.kind)}
+      {finance?<label>Mês de referência<input type="month" required value={f.month} onChange={e=>change({month:e.target.value})}/></label>:
+      <label>{declaration?"Chamada realizada":"Chamada ou evento (opcional)"}<select required={declaration} value={f.event} onChange={e=>change({event:e.target.value,member:""})}>
+        <option value="">Selecionar</option>
+        {sources.map(x=><option key={x.id} value={x.id}>{d.lists.includes(x)?"Chamada":"Agenda"} · {when(x.date)} · {x.name}</option>)}
+      </select></label>}
+      {f.kind==="Ofício"&&input("recipient","Destinatário")}
+      {(certificate||declaration)&&<label>{certificate?"Homenageado":"Membro presente"}<select required value={f.member} onChange={e=>change({member:e.target.value})}>
+        <option value="">Selecionar membro</option>
+        {d.members.filter(m=>certificate||event?.marks?.[m.id]==="Presente").map(m=><option value={m.id} key={m.id}>{m.name}</option>)}
+      </select></label>}
+      <label className="span03">{certificate?"Motivo da homenagem":f.kind==="Ata"?"Pauta, deliberações e encerramento":"Texto complementar"}
+        <textarea maxLength={12000} value={f.notes} onChange={e=>change({notes:e.target.value})} placeholder="Inclua somente informações conferidas."/></label>
+      {input("signer","Nome para assinatura","Opcional")}
+      {input("office","Cargo","Opcional")}
+      <button className="primary span03"><FileText/>Preparar minuta</button>
+    </form>:<>
+      <small>{numberLine(doc)} · {doc.title}</small>
+      <label>Revisão final<textarea disabled={saving} style={{minHeight:280}} value={text} onChange={e=>T(e.target.value||" ")}/></label>
+      <small>{text.length} / 15.000 caracteres · O nome digitado não substitui a assinatura.</small>
+      <div className="actions">
+        <button disabled={saving} onClick={()=>{if(confirm("Voltar ao formulário? Alterações feitas na revisão serão descartadas."))T("")}}>Voltar</button>
+        <button disabled={!text.trim()} onClick={()=>setPaper([doc.title,text,doc])}>Prévia e exportação</button>
+        {(!finance||r.admin)?<button className="primary" disabled={saving||!text.trim()||text.length>15000} onClick={save}>Salvar e numerar</button>:<small>Apenas administradores podem arquivar a prestação de contas restrita.</small>}
+      </div>
+    </>}
+    {msg&&<p role="status">{msg}</p>}
+  </section>
+}
+
 function Secretary() {
   const { d, r, state, save, go, setPaper, run } = use();
   const [notes, N] = useState(""),
@@ -1195,6 +1271,7 @@ function Secretary() {
   }
   return (
     <>
+      {r.secretary && <Generator/>}
       {r.secretary && (
         <section>
           <h2>Secretaria inteligente</h2>
@@ -1403,7 +1480,7 @@ function Secretary() {
                 </form>
               )}
               <div className="actions">
-                <Action onClick={() => setPaper([title || kind, text])}>
+                <Action onClick={() => setPaper([title || kind, text, {title:title||kind,text,kind,term:d.term}])}>
                   Imprimir minuta
                 </Action>
                 {!event && (
@@ -1444,8 +1521,7 @@ function Secretary() {
             <button
               onClick={() =>
                 setPaper([
-                  [x.serial, x.title].filter(Boolean).join(" · "),
-                  x.text,
+                  x.title, x.text, x,
                 ])
               }
             >
@@ -1816,8 +1892,8 @@ function Finder() {
             go(i, x);
             if (i === 11 && x)
               setPaper([
-                [x.serial, x.title].filter(Boolean).join(" · "),
-                x.text,
+                x.title,
+                x.text, x,
               ]);
           }}
         >

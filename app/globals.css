@@ -3389,3 +3389,14 @@ aside .profile small {
 .freqPerson{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .freqPerson small{display:block}
 @media(max-width:680px){.freq03 .freqMetrics,.freq03 .freqFilters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.freq03 .freqFilters label:nth-child(5){grid-column:1/-1}.freq03 .freqLine{grid-template-columns:54px minmax(0,1fr) 38px 48px;gap:5px;font-size:12px}.freq03 header{flex-wrap:wrap}}
+
+.gen03 form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.gen03 label{display:grid;margin:0;min-width:0;gap:6px;font-weight:600}
+.gen03 :is(input,select,textarea){width:100%;min-width:0;max-width:100%;font-weight:400}
+.gen03 textarea{min-height:130px;line-height:1.6}
+.gen03 .span03{grid-column:1/-1}
+.gen03 .actions,.sheet>header{flex-wrap:wrap}
+.gen03 .primary{justify-content:center}
+.gen03 [role=status]{border-left:3px solid #bf994d;padding:12px;background:var(--wash)}
+@media(max-width:650px){.gen03 form{grid-template-columns:minmax(0,1fr)}.gen03 :is(input,select,textarea){font-size:16px}}
+@media print{.letter>div{orphans:3;widows:3}.letter h1{break-after:avoid}.letter>div:last-child{break-inside:avoid}}
