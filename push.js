@@ -93,3 +93,62 @@ export async function daily(env,now=Date.now(),day=today()){
  }
  return reply({status:errors?'retry':devices.length===10?'more':'ok'});
 }
+
+import {rights} from './app/api/portal.js';
+import {marks} from './app/core.js';
+export function recipients(old,d,owner,adminEmail,application=false){
+ const targets=new Set(), changed=(k,fields)=>d[k].filter(x=>{
+   const prev=old[k].find(y=>y.id===x.id);
+   return !prev||fields.some(f=>prev[f]!==x[f])
+ });
+ const events=!application&&(changed('events',['name','date','time','place','location','status','description']).length||
+ old.events.some(e=>!d.events.some(x=>x.id===e.id)));
+ const docs=application?[]:changed('docs',['level']);
+ const payments=application?[]:changed('money',['paid','proof']);
+ const reasons=application?[]:d.responses.filter(x=>x.op==='reason'&&!old.responses.some(y=>y.op===x.op&&y.id===x.id&&y.member===x.member&&y.status===x.status));
+ const absent=(data,id)=>marks(data,id).slice(0,2).join('/')==='Ausente/Ausente';
+ const misses=application?[]:d.members.filter(m=>m.status==='Ativo'&&absent(d,m.id)&&!absent(old,m.id));
+ for(const a of d.access){
+   const id=a.member,m=d.members.find(x=>x.id===id);
+   if(m?.status!=='Ativo')continue;
+   const admin=(!!owner&&a.userId===owner)||(!!adminEmail&&a.email?.toLowerCase()===adminEmail.toLowerCase());
+   if(application){if(admin)targets.add(a.id);continue}
+   const r=rights(d,admin?'Administrador':a.role==='Administrador'?'Membro':a.role,id);
+   const before=old.members.find(x=>x.id===id);
+   if(events||!old.access.some(x=>x.id===a.id&&x.member===id&&x.role===a.role)||
+     before?.position!==m.position||before?.grade!==m.grade||
+     docs.some(x=>admin||x.level==='Todos'||(r.secretary&&x.level==='Secretaria'))||
+     misses.some(x=>r.call||x.id===id)||
+     reasons.some(x=>x.status==='Pendente'?r.call:x.member===id)||
+     payments.some(x=>{
+       const prev=old.money.find(y=>y.id===x.id);
+       return (r.finance&&x.proof&&x.proof!==prev?.proof&&x.paid==='Pendente')||
+         (x.member===id&&(x.paid==='Pago'||(prev?.proof&&!x.proof)||(!prev&&x.type==='Mensalidade')))
+     })) targets.add(a.id);
+ }
+ return targets;
+}
+
+// One delivery attempt per enrolled device per change, independent of daily reminders.
+export async function broadcast(env,d,targets,campaign){
+ const db=env.DB;
+ const stats={accepted:0,expired:0,failed:0,skipped:0};
+ if(!targets.size)return stats;
+ await setup(db);
+ const devices=(await db.prepare('SELECT id,member,sealed FROM p03_devices').all()).results;
+ if(!devices.length)return stats;
+ const keys=await credentials(env);
+ if(campaign)await db.prepare('CREATE TABLE IF NOT EXISTS p03_sent(campaign TEXT,device TEXT,PRIMARY KEY(campaign,device))').run();
+ for(let i=0;i<devices.length;i+=6)await Promise.all(devices.slice(i,i+6).map(async row=>{
+   try{
+    const {endpoint,user}=await unseal(env.AI_CONFIG_KEY,row.sealed);
+    if(!targets.has(user)||!d.access.some(a=>a.id===user&&a.member===row.member)||!d.members.some(m=>m.id===row.member&&m.status==='Ativo')){stats.skipped++;return}
+    if(campaign&&!(await db.prepare('INSERT OR IGNORE INTO p03_sent VALUES(?,?)').bind(campaign,row.id).run()).meta.changes){stats.skipped++;return}
+    const s=await deliver(endpoint,keys);
+    if(s===410||s===404){stats.expired++;await db.prepare('DELETE FROM p03_devices WHERE id=? AND sealed=?').bind(row.id,row.sealed).run()}
+    else if(s>=200&&s<300)stats.accepted++;
+    else stats.failed++;
+   }catch{stats.failed++}
+ }));
+ return stats;
+}

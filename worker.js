@@ -1,4 +1,4 @@
-import {pushRoute,daily} from "./push.js";
+import {pushRoute,daily,broadcast,recipients} from "./push.js";
 import {auth,identity} from './auth.js';
 import {handle} from './app/api/route.ts';
 import {ensureWeekly} from './app/api/weekly.js';
@@ -14,7 +14,7 @@ function bucket(db){
  };
 }
 export default {
- async fetch(req,env){
+ async fetch(req,env,ctx){
  const url=new URL(req.url);
  try{
  if(url.pathname==="/push")return await pushRoute(req,env);
@@ -23,7 +23,9 @@ export default {
  if(url.pathname==='/api'){
  if(!env.DB)return Response.json({error:"Configuração em andamento."},{status:503});
  if(req.method!=='GET'&&(req.method!=='POST'||req.headers.get("origin")!==url.origin))return new Response(null,{status:403});
- return await handle(req,{...env,DB:env.DB,BUCKET:env.BUCKET||bucket(env.DB)},await identity(req,env.DB));
+ return await handle(req,{...env,notify:(old,next,owner,application)=>{
+   if(ctx?.waitUntil)ctx.waitUntil(Promise.resolve().then(()=>broadcast(env,next,recipients(old,next,owner,env.ADMIN_EMAIL,application))).catch(()=>console.warn('Avisos indisponíveis')));
+ },DB:env.DB,BUCKET:env.BUCKET||bucket(env.DB)},await identity(req,env.DB));
  }
  return env.ASSETS.fetch(req);
  }catch{return Response.json({error:'Serviço indisponível. Tente novamente.'},{status:503})}

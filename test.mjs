@@ -54,7 +54,7 @@ assert.equal(admin.role,'Administrador');assert.equal(admin.requests.length,1);
 assert.equal((await api({action:'portal',op:'grant',rev:admin.rev,values:{email:sent.email,requestId:sent.requestId,member:'new'}})).status,200);
 sqlite.exec("UPDATE sessions SET email='teste@gmail.com',uid='google:123'");
 const member=await (await api()).json();assert.equal(member.role,'Membro');assert.equal(member.data.members[0].position,'Sem cargo');
-import {allowedEndpoint,daily,due} from './push.js';
+import {allowedEndpoint,daily,due,broadcast,recipients} from './push.js';
 import vm from 'node:vm';
 {
  const oldFetch=globalThis.fetch;
@@ -77,6 +77,15 @@ import vm from 'node:vm';
    const when=Date.parse('2027-12-05T13:00:00Z');
    await daily(env,when,'2027-12-05');await daily(env,when+1000000,'2027-12-05');
    assert.equal(deliveries,2);
+   const chapter=JSON.parse(db.prepare('SELECT data FROM chapter WHERE id=1').first().data);
+   const audience=new Set(chapter.access.map(x=>x.id));
+   assert.equal((await broadcast(env,chapter,audience,'test')).accepted,1);
+   assert.equal((await broadcast(env,chapter,audience,'test')).accepted,0);
+   assert.equal(deliveries,3);
+   const updated=structuredClone(chapter);
+   updated.events.push({id:'test-event',date:'2028-01-01'});
+   assert.equal(recipients(chapter,chapter).size,0);
+   assert.ok(recipients(chapter,updated).size>0);
    assert.equal((await push('remove')).status,200);
    assert.equal((await (await push('status')).json()).active,false);
  }finally{globalThis.fetch=oldFetch}
