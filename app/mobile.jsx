@@ -15,6 +15,7 @@ export function InstallCard({install,compact=false}){
     <h2>{done?'Pelotas 03 instalado':'Pelotas 03 na tela inicial'}</h2>
     <small>{done?'As atualizações chegam pelo próprio aplicativo.':'Abre direto pelo ícone, sem precisar de uma loja.'}</small></div></div>
     {!done&&<>
+      <a href="/instalar">Ver guia de instalação</a>
       {(!install||ios()||guide)&&<p>{ios()?'No Safari, toca em Compartilhar → Adicionar à Tela de Início. Se aparecer, ativa “Abrir como App” e toca em Adicionar.':'No Chrome, abre o menu ⋮ e escolhe Adicionar à tela inicial → Instalar aplicativo. No computador, procura o ícone de instalação na barra de endereço.'}</p>}
       <div className="actions">
       {install&&!ios()&&!guide&&<button className="primary" onClick={promptInstall}><Download/>Instalar aplicativo</button>}
@@ -47,6 +48,7 @@ export function Updates(){
 }
 async function pushApi(action,endpoint){
   const res=await fetch('/push',{method:'POST',headers:{'Content-Type':'application/json','x-capitulo':'03'},body:JSON.stringify({action,endpoint})});
+  if(res.status===429&&action==='test')throw Error('Espera um minuto antes de repetir o teste.');
   if(!res.ok)throw Error('Não foi possível confirmar os avisos. Verifica a conexão e o cadastro.');
   return res.json()
 }
@@ -86,6 +88,15 @@ export function PushCard({dismiss}){
   useEffect(()=>{if(can&&!dismiss)navigator.serviceWorker.ready.then(r=>r.pushManager.getSubscription()).then(async s=>{
     if(s)A((await pushApi('status',s.endpoint)).active)
   }).catch(()=>M('Não foi possível verificar os avisos.'))},[]);
+  async function test(){
+    B(true);M('');
+    try{
+      const sub=await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+      if(!sub||Notification.permission!=='granted'){A(false);throw Error('Verifica a permissão do aparelho e ativa os avisos novamente.')}
+      await pushApi('test',sub.endpoint);
+      M('Teste aceito pelo serviço. Se não apareceu, confere as notificações do aparelho e o modo Não Perturbe.');
+    }catch(e){M(e.message)}finally{B(false)}
+  }
   async function toggle(){
     B(true);M('');
     try{
@@ -107,7 +118,45 @@ export function PushCard({dismiss}){
     <h2>{dismiss?(active?'Avisos ativados':'Quer receber avisos do Capítulo?'):'Avisos no aparelho'}</h2>
     <p>Recebe lembretes diários e avisos de mudanças na agenda, documentos, frequência, cadastro e tesouraria, conforme teu acesso. A tela bloqueada não mostra nomes nem valores.</p>
     {dismiss&&(active||Notification.permission==="denied")?null:ios()&&!installed()?<p>Instala o app e abre pelo ícone para ativar os avisos.</p>:can?<button className="primary" disabled={busy} onClick={toggle}><Bell/>{busy?'Aguarde…':active?'Desativar avisos':'Ativar avisos'}</button>:<p>Este navegador não oferece notificações push.</p>}
+    {active&&!dismiss&&<button disabled={busy} onClick={test}>Testar notificações</button>}
     {msg&&<p role="status">{msg}</p>}
     {dismiss&&<><button disabled={busy} onClick={dismiss}>{active||msg?'Fechar':'Agora não'}</button>
     <small>Podes mudar essa escolha em Configurações.</small></>}</section>
+}
+
+import {Share,PlusSquare,MoreVertical,Smartphone,CheckCircle,Monitor,ArrowRight,Copy} from 'lucide-react';
+export function Installation(){
+ const [platform,set]=useState(ios()?'iPhone':/Android/.test(navigator.userAgent)?'Android':'Computador');
+ const [prompt,save]=useState(null),[done,finish]=useState(false),[note,tell]=useState('');
+ const apple=platform==='iPhone',desktop=platform==='Computador';
+ const embedded=/FBAN|FBAV|Instagram|WhatsApp|; wv\)/i.test(navigator.userAgent);
+ useEffect(()=>{
+   document.title='Instalar Pelotas 03 • Portal dos membros';
+   const capture=e=>{e.preventDefault();save(e)},ok=()=>{finish(true);save(null)};
+   addEventListener('beforeinstallprompt',capture);addEventListener('appinstalled',ok);
+   return()=>{removeEventListener('beforeinstallprompt',capture);removeEventListener('appinstalled',ok)}
+ },[]);
+ async function installNow(){
+   if(prompt&&!apple){
+    try{await prompt.prompt();if((await prompt.userChoice).outcome==='accepted')tell('Confirma a instalação no aparelho e procura o ícone Pelotas 03.')}
+    catch{tell('Usa o menu do navegador para instalar.')}
+    save(null);
+   }else{const guide=document.getElementById('guide03');guide.focus();guide.scrollIntoView({block:'center'})}
+ }
+ const steps=apple?[[Share,'Compartilhar','Abre esta página no Safari e toca no quadrado com a seta para cima. Se necessário, abre o menu … primeiro.'],[PlusSquare,'Adicionar à Tela de Início','Desliza pelas ações e escolhe essa opção. Se ela não aparecer, procura em Editar Ações.'],[CheckCircle,'Adicionar','Se aparecer “Abrir como App”, deixa ativado. Toca em Adicionar e abre Pelotas 03 pelo ícone.']]:
+ [[MoreVertical,'Abre o menu do Chrome',desktop?'Clica nos três pontos no canto superior direito.':'Toca nos três pontos no canto superior direito.'],[Download,'Instalar aplicativo',desktop?'Procura a opção de instalação em Transmitir, salvar e compartilhar ou usa o ícone de instalação na barra de endereço.':'Escolhe “Adicionar à tela inicial” e depois “Instalar”. Se aparecer “Instalar aplicativo”, toca direto nessa opção.'],[CheckCircle,'Abre o Pelotas 03','Confirma a instalação e abre o app pelo novo ícone.']];
+ return <div className="get03"><div className="sheet03">
+ <div className="cover03"><img src="/icon-512.png" alt="" width="94" height="94"/><div className="label03">ORDEM DEMOLAY</div>
+ <h1>Capítulo Pelotas nº 03</h1><p>Agenda, presença e tesouraria na tua tela inicial.</p>
+ <button onClick={installNow} hidden={done}>{apple?<Share/>:<Download/>}{prompt&&!apple?'Instalar Pelotas 03':'Como instalar no '+(desktop?'computador':platform)}</button>
+ {done&&<p role="status">Instalado! Abre o Pelotas 03 pelo ícone.</p>}
+ <a href="/">Entrar no portal <ArrowRight size={16}/></a></div>
+ <div className="guide03" id="guide03" tabIndex="-1">
+ <div className="choices03">{['Android','iPhone','Computador'].map(x=><button key={x} aria-pressed={platform===x} onClick={()=>set(x)}>{x==='Computador'?<Monitor/>:<Smartphone/>}{x}</button>)}</div>
+ <h2>Instalação no {desktop?'computador':platform}</h2>
+ {steps.map(([Icon,title,desc],i)=><div className="step03" key={title}><span><Icon/></span><div><b>{i+1}. {title}</b><p>{desc}</p></div></div>)}
+ <div className="tip03"><Bell size={19}/><div><b>Recebe um aviso de teste</b><p>Entra no app com tua conta de membro ativo. Toca em “Ativar avisos” e depois em “Permitir”. Para repetir o teste, abre Configurações → Avisos no aparelho.{apple?' Requer iOS 16.4 ou superior.':''}</p></div></div>
+ {!desktop&&<p>{embedded?'Abre o link fora deste aplicativo.':'Veio pelo WhatsApp?'} Copia o link e abre no {apple?'Safari':'Chrome'}.</p>}
+ <button className="copy03" onClick={async()=>{try{await navigator.clipboard.writeText(location.origin+'/instalar');tell('Link de instalação copiado.')}catch{tell(location.origin+'/instalar')}}}><Copy size={16}/>Copiar link de instalação</button><div role="status">{note}</div>
+ </div></div></div>
 }

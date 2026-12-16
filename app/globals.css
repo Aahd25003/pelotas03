@@ -3411,3 +3411,31 @@ aside .profile small {
 .banner03 button{color:#ffdb8d}
 .offline03{min-height:100dvh;background:#102746;color:white;display:grid;place-content:center;justify-items:center;padding:30px;text-align:center}
 @media print{.banner03,.install03{display:none!important}}
+
+.get03{min-height:100dvh;display:grid;place-items:center;padding:32px 16px;background:linear-gradient(135deg,#e8eef6,#faf8f2);color:#102746;font:15px/1.5 Manrope,Arial,sans-serif}
+.sheet03{width:min(100%,920px);display:grid;grid-template-columns:42% 58%;background:white;border-radius:26px;overflow:hidden;box-shadow:0 22px 75px #10274620;animation:arrive03 .4s ease-out}
+.cover03,.guide03{padding:clamp(20px,4vw,44px)}
+.cover03{background:radial-gradient(circle at 50% 32%,#25486d,#0a203d 75%);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:white}
+.cover03 img{border-radius:24%;box-shadow:0 8px 28px #05162c55}
+.label03{font-size:11px;letter-spacing:.23em;color:#f4d494;font-weight:800;margin-top:22px}
+.cover03 h1{color:white;font:normal clamp(30px,3vw,42px)/1.1 Georgia,serif;margin:14px 0}
+.get03 p{font-size:14px;line-height:1.5;margin:4px 0 0;color:#475c74}
+.cover03 p{color:#dae6f5;max-width:260px}
+.get03 button,.cover03 a{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;text-decoration:none;border:0;font-size:14px;font-weight:700;border-radius:12px}
+.cover03 button{background:#f4d494;color:#102746;margin:25px 0 6px;padding:12px 18px}
+.cover03 button[hidden]{display:none}
+.cover03 a{color:white;background:none}
+.choices03{display:flex;background:#eff3f8;padding:4px;border-radius:15px}
+.choices03 button{flex:1;padding:4px;color:#405776;background:transparent;font-size:13px}
+.choices03 svg{width:16px}
+.choices03 [aria-pressed=true]{background:white;color:#102746;box-shadow:0 2px 6px #1232}
+.guide03 h2{font:normal 27px Georgia,serif;color:#102746;margin:24px 0 16px}
+.step03,.tip03{display:flex;gap:13px;margin-bottom:18px}
+.step03 span{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#edf3fa;color:#1d507e}
+.tip03{background:#fff7e6;padding:16px;border-radius:14px}
+.tip03 svg{flex:none;color:#91651f}
+.get03 .copy03{color:#164a78;background:none;padding:4px 0}
+@media(max-width:720px){.get03{display:block;padding:0;background:white}.sheet03{display:block;border-radius:0;box-shadow:none}.cover03 img{width:72px;height:72px}.label03{margin-top:14px}.cover03 button{margin-top:16px}.guide03{padding-bottom:calc(25px + env(safe-area-inset-bottom))}}
+@media(max-width:420px){.choices03 svg{display:none}.choices03 button{font-size:12px;min-width:0}}
+@media(prefers-reduced-motion:reduce){.sheet03{animation:none}}
+.guide03{min-width:0;overflow-wrap:anywhere}.get03 .choices03 button{min-width:0}.get03 .step03 b,.get03 .tip03 b{color:#102746}@media(max-width:960px){.choices03 svg{display:none}}
