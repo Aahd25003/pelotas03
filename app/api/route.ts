@@ -105,6 +105,7 @@ export async function handle(req,env,u) {
         )
         .bind(email, fullname, code, JSON.stringify(details))
         .run();
+      env.notify?.(d,d,row.owner,true);
       return response({ email, ...info, ...details });
     }
     return fail(403);
@@ -540,6 +541,7 @@ export async function handle(req,env,u) {
   )
     return fail(400, "Revise valores e mensalidades repetidas.");
   const conflict = await commit(next, summary, body.op === "transition");
+  if (!conflict && body.op !== "transition") env.notify?.(init(migrate(structuredClone(saved))),next,row.owner,false);
   if (!conflict && body.action === "portal" && body.op === "eraseMember") {
     const photo = saved.members.find((m) => m.id === body.id)?.photo;
     if (
