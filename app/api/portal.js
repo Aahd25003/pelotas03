@@ -1,0 +1,405 @@
+import {
+  eligible,
+  validCohort,
+  validBirthday,
+  keyID,
+} from "../registration.js";
+import { monthNow, today } from "../core.js";
+import { project, syncRole } from "../permissions.js";
+const check = (v, t = "Sem permissão para esta alteração.") => {
+  if (!v) throw Error(t);
+};
+export function init(d) {
+  for (const k of [
+    "teams",
+    "docs",
+    "history",
+    "budgets",
+    "responses",
+    "archives",
+  ])
+    d[k] ??= [];
+  d.settings ??= {
+    fee: "10.00",
+    start: "2027-02",
+    enabled: true,
+    city: "Pelotas",
+    pix: "",
+    receiver: "",
+    policies: {},
+  };
+  return d;
+}
+export function charge(d, month = monthNow()) {
+  const s = d.settings;
+  if (!s.enabled || s.start > month || s.last >= month) return false;
+  const begin = s.last && s.last >= s.start ? s.last : s.start;
+  let cursor = begin;
+  if (begin === s.last) {
+    const x = new Date(begin + "-01T12:00Z");
+    x.setUTCMonth(x.getUTCMonth() + 1);
+    cursor = x.toISOString().slice(0, 7);
+  }
+  while (cursor <= month) {
+    for (const m of d.members.filter(
+      (x) =>
+        x.status === "Ativo" && (!x.joined || x.joined.slice(0, 7) <= cursor),
+    )) {
+      if (
+        !d.money.some(
+          (x) =>
+            x.member === m.id && x.month === cursor && x.type === "Mensalidade",
+        )
+      )
+        d.money.push({
+          id: crypto.randomUUID(),
+          name: "Mensalidade",
+          type: "Mensalidade",
+          paid: "Pendente",
+          date: cursor + "-01",
+          month: cursor,
+          member: m.id,
+          value: s.fee,
+        });
+    }
+    const dt = new Date(cursor + "-01T12:00Z");
+    dt.setUTCMonth(dt.getUTCMonth() + 1);
+    cursor = dt.toISOString().slice(0, 7);
+  }
+  s.last = month;
+  return true;
+}
+export function rights(d, role, mid) {
+  const admin = role === "Administrador",
+    director = role === "Diretoria",
+    m = d.members.find((x) => x.id === mid),
+    office = m?.status === "Ativo" ? m.position : "Sem cargo";
+  const p = d.settings.policies?.[office] || {};
+  return {
+    admin,
+    finance: admin || office === "Tesoureiro",
+    manage: admin || director,
+    call: admin || director || role === "Escrivão",
+    boards: admin || (p.boards ?? director),
+    secretary: admin || (p.secretary ?? (director || role === "Escrivão")),
+  };
+}
+export function view(d, role, mid, r) {
+  const { polls, tasks, posts, lessons, grades, ...out } = project(
+    d,
+    role,
+    mid,
+  );
+  if (r.admin)
+    return { ...out, members: out.members.map(({ mentor, ...rest }) => rest) };
+  return {
+    ...out,
+    archives: [],
+    docs: d.docs.filter(
+      (x) => x.level === "Todos" || (r.secretary && x.level === "Secretaria"),
+    ),
+    history: d.history.filter((h) => h.member === mid || r.manage),
+    responses: d.responses.filter((x) => x.member === mid || r.call),
+    budgets: r.manage ? d.budgets : [],
+    members: d.members.map(
+      ({
+        id,
+        name,
+        status,
+        position,
+        demolay,
+        preferred,
+        cohort,
+        grade,
+        joined,
+        elevated,
+        honors,
+        birthday,
+        photo,
+        bio,
+      }) => ({
+        id,
+        name,
+        status,
+        position,
+        demolay,
+        preferred,
+        cohort,
+        grade,
+        joined,
+        elevated,
+        honors,
+        birthday,
+        photo,
+        bio,
+      }),
+    ),
+    money: out.money.map((x) => {
+      const { proof, ...other } = x;
+      return r.finance || x.member === mid ? x : other;
+    }),
+  };
+}
+const allowed = {
+  teams: ["title", "leader", "people"],
+  docs: ["title", "text", "level", "kind", "date"],
+  budgets: ["title", "event", "value"],
+  history: ["member", "title", "date"],
+};
+export function mutate(d, b, r, mid, email) {
+  const { op, k, id } = b,
+    v = b.values || {},
+    me = d.members.find((m) => m.id === mid);
+  const ref = () => crypto.randomUUID(),
+    stamp = () => new Date().toISOString();
+  if (op === "record" || op === "remove") {
+    check(Object.hasOwn(allowed, k));
+    check(
+      k === "history"
+        ? r.admin
+        : k === "docs"
+          ? r.secretary
+          : k === "budgets"
+            ? r.finance
+            : r.boards,
+    );
+    const prev = d[k].find((x) => x.id === id);
+    if (k === "docs")
+      check(
+        ((!prev || prev.level !== "Administrador") &&
+          v.level !== "Administrador") ||
+          r.admin,
+      );
+    if (op === "remove") {
+      check(prev, "Registro inexistente.");
+      d[k] = d[k].filter((x) => x.id !== id);
+    } else {
+      const x = { id: prev?.id || ref(), created: prev?.created || stamp() };
+      for (const field of allowed[k])
+        x[field] = String(v[field] || "")
+          .trim()
+          .slice(0, field === "text" ? 15000 : 500);
+      check(x.title, "Informe o título.");
+      if (k === "docs")
+        check(["Todos", "Secretaria", "Administrador"].includes(x.level));
+      if (k === "budgets")
+        check(Number(x.value) > 0, "Informe um orçamento positivo.");
+      if (k === "docs" && !prev) {
+        d.docSerial = (d.docSerial || 0) + 1;
+        x.serial =
+          String(d.docSerial).padStart(3, "0") + "/" + today().slice(0, 4);
+        x.term = d.term;
+      }
+      if (prev) Object.assign(prev, x);
+      else d[k].unshift(x);
+    }
+  } else if (op === "elevate") {
+    check(r.admin && validCohort(v.cohort));
+    const group = d.members.filter((m) => eligible(m, v.cohort));
+    check(
+      group.length &&
+        group.length === v.ids?.length &&
+        Array.isArray(v.ids) &&
+        group.every((m) => v.ids.includes(m.id)),
+      "Confira a lista de iniciáticos novamente.",
+    );
+    check(
+      /^\d{4}-\d{2}-\d{2}$/.test(v.date) &&
+        v.date <= today() &&
+        new Date(v.date).toISOString().startsWith(v.date) &&
+        group.every((m) => !m.joined || m.joined <= v.date),
+      "Confira a data de elevação e as datas de iniciação.",
+    );
+    for (const m of group) {
+      m.grade = "DeMolay";
+      m.elevated = v.date;
+    }
+  } else if (op === "eraseMember") {
+    check(
+      r.admin && v.confirm === "APAGAR" && d.members.some((m) => m.id === id),
+    );
+    d.members = d.members.filter((m) => m.id !== id);
+    d.access = d.access.filter((a) => a.member !== id);
+    for (const t of d.teams) {
+      if (t.leader === id) t.leader = "";
+      t.people = (t.people || "")
+        .split(",")
+        .filter((i) => i !== id)
+        .join(",");
+    }
+    for (const x of d.responses)
+      if (x.member === id && ["sign", "reason"].includes(x.op))
+        x.value = "Registro anônimo";
+  } else if (op === "profile") {
+    const target = r.admin && id ? d.members.find((m) => m.id === id) : me;
+    check(
+      target && (r.admin || !id || id === mid),
+      "Edite somente o próprio perfil.",
+    );
+    target.bio = String(v.bio || "").slice(0, 300);
+    check(validBirthday(v.birthday), "Aniversário inválido. Use dia e mês.");
+    target.birthday = v.birthday || "";
+  } else if (["rsvp", "sign", "reason"].includes(op)) {
+    check(me, "Vincule a conta ao cadastro de membro.");
+    const e = (op === "rsvp" ? d.events : d.lists).find((x) => x.id === id);
+    check(e);
+    if (op === "sign")
+      check(
+        e.marks?.[mid] === "Presente" && v.value === me.name,
+        "Assine com o nome completo após a chamada.",
+      );
+    if (op === "rsvp") check(["Vou", "Não vou", "Talvez"].includes(v.value));
+    if (op === "reason")
+      check(
+        v.value?.trim() && e.marks?.[mid] !== "Presente",
+        "Confira a chamada e o motivo.",
+      );
+    d.responses = d.responses.filter(
+      (x) => !(x.member === mid && x.id === id && x.op === op),
+    );
+    d.responses.push({
+      op,
+      id,
+      member: mid,
+      value: String(v.value).slice(0, 600),
+      at: stamp(),
+      status: "Pendente",
+    });
+  } else if (op === "review") {
+    check(r.call);
+    const x = d.responses.find(
+        (t) => t.id === id && t.op === "reason" && t.member === v.member,
+      ),
+      list = d.lists.find((l) => l.id === id);
+    check(
+      x &&
+        x.status === "Pendente" &&
+        list &&
+        list.marks?.[v.member] !== "Presente",
+    );
+    x.status = v.approve ? "Aceita" : "Recusada";
+    list.marks ??= {};
+    list.marks[v.member] = v.approve ? "Justificada" : "Ausente";
+  } else if (op === "payment") {
+    check(r.finance);
+    const m = d.money.find((x) => x.id === id);
+    check(m?.proof && m.paid === "Pendente");
+    if (v.approve) {
+      m.paid = "Pago";
+      m.date = today();
+      m.approvedBy = email;
+    } else m.proof = "";
+  } else if (op === "policy") {
+    check(
+      r.admin &&
+        [
+          "Sem cargo",
+          "Mestre Conselheiro",
+          "Primeiro Conselheiro",
+          "Segundo Conselheiro",
+          "Tesoureiro",
+          "Escrivão / Secretário",
+          "Orador",
+          "Hospitaleiro",
+        ].includes(v.position),
+    );
+    d.settings.policies ??= {};
+    d.settings.policies[v.position] = {
+      boards: !!v.boards,
+      secretary: !!v.secretary,
+    };
+  } else if (op === "billing") {
+    check(r.finance);
+    check(
+      Number.isSafeInteger(Math.round(Number(v.fee) * 100)) &&
+        Number(v.fee) >= 0.01 &&
+        /^20\d\d-(0[1-9]|1[0-2])$/.test(v.start) &&
+        v.start >= monthNow(),
+      "Use valor positivo e mês atual ou futuro.",
+    );
+    check(
+      !v.pix ||
+        (/^[!-~]{1,77}$/.test(v.pix) && v.receiver.trim() && v.city.trim()),
+      "Revise a chave, nome e cidade.",
+    );
+    Object.assign(d.settings, {
+      enabled: !!v.enabled,
+      fee: Number(v.fee).toFixed(2),
+      start: v.start,
+      pix: v.pix.trim(),
+      receiver: v.receiver.trim(),
+      city: v.city.trim(),
+    });
+  } else if (op === "transition") {
+    check(
+      r.admin &&
+        v.confirm === d.term &&
+        v.term.trim() &&
+        v.term.trim() !== d.term,
+      "Confirme a gestão atual e informe um novo período.",
+    );
+    d.archives.unshift({ term: d.term, rev: b.rev, at: stamp() });
+    d.term = v.term.trim();
+    d.teams = [];
+    d.budgets = [];
+    for (const m of d.members) m.position = "Sem cargo";
+    for (const a of d.access) a.role = "Membro";
+  } else if (op === "grant") {
+    check(r.admin);
+    const q = v.request;
+    check(q && !q.draft && q.email === v.email && keyID(q.code));
+    let m = d.members.find((x) => keyID(x.demolay) === keyID(q.code));
+    check((m?.id || "new") === v.member, "Confira o ID DeMolay.");
+    if (!m) {
+      m = {
+        id: ref(),
+        name: q.fullname,
+        demolay: q.code,
+        status: "Ativo",
+        position: "Sem cargo",
+      };
+      d.members.push(m);
+    }
+    check(validCohort(q.cohort), "Confira a gestão de iniciação.");
+    m.position = "Sem cargo";
+    m.grade = q.grade;
+    m.cohort = q.cohort;
+    for (const field of ["preferred", "birthday", "joined"])
+      if (q[field] && (!m[field] || m[field] === "Não informado"))
+        m[field] = q[field];
+    check(
+      m &&
+        m.status === "Ativo" &&
+        !d.access.some(
+          (x) =>
+            x.email.toLowerCase() === v.email ||
+            x.member === m.id ||
+            (q.userId && x.userId === q.userId),
+        ),
+      "Confira o cadastro e os acessos já vinculados.",
+    );
+    d.access.push({
+      id: ref(),
+      member: m.id,
+      email: v.email,
+      ...(q.userId ? { userId: q.userId } : {}),
+      role: syncRole(m),
+    });
+  } else throw Error("Ação desconhecida.");
+  return d;
+}
+
+export function reconcileResponses(d) {
+  const events = new Set(d.events.map((x) => x.id));
+  const lists = new Map(d.lists.map((x) => [x.id, x]));
+  return d.responses.flatMap((x) => {
+    if (x.op === "rsvp") return events.has(x.id) ? [x] : [];
+    const list = lists.get(x.id);
+    if (!list) return [];
+    const present = list.marks?.[x.member] === "Presente";
+    if (x.op === "sign" && !present) return [];
+    if (x.op === "reason" && x.status === "Pendente" && present)
+      return [{ ...x, status: "Presença registrada" }];
+    return [x];
+  });
+}

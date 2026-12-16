@@ -1,0 +1,559 @@
+// @ts-nocheck
+import { ensureWeekly, changes, period } from "./weekly.js";
+import { validCohort, registration, unpack } from "../registration";
+import { migrate } from "../meetings";
+import { library, assist } from "./assistant";
+import { update, validate, syncRole } from "../permissions";
+import {
+  init,
+  charge,
+  rights,
+  view,
+  mutate,
+  reconcileResponses,
+} from "./portal";
+import { today } from "../core";
+
+
+export const dynamic = "force-dynamic";
+const fail = (status, error = "Acesso restrito.") =>
+  Response.json({ error }, { status });
+const response = (obj) =>
+  Response.json(obj, { headers: { "Cache-Control": "private,no-store" } });
+function submitted(row) {
+  if (!row || row.email.toLowerCase().endsWith("@sites.invalid")) return null;
+  try {
+    const x = unpack(row);
+    if (x.draft || !x.requestId || !x.userId) return null;
+    registration({ ...x, name: x.fullname });
+    return x;
+  } catch {
+    return null;
+  }
+}
+export async function handle(req,env,u) {
+  const db=env.DB;
+  // Server housekeeping on normal portal reads, including the sign-in page.
+  // Only the server clock and the persisted chapter determine what is due.
+  let weeklyIssue = false;
+  const params = new URL(req.url).search;
+  if(req.method==="GET" && !params) {
+    try { await ensureWeekly(db); } catch { weeklyIssue=true; }
+  }
+  if(req.method==="GET" && params==="?weekly-check=1") {
+    const current = await db.prepare("SELECT week FROM weekly_backups WHERE week=?").bind(period()).first();
+    return current ? response({status:"weekly-ok",week:current.week}) : fail(503,"Cópia pendente.");
+  }
+  if (!u) return fail(401);
+  const email = u.email.toLowerCase(),
+    get = req.method === "GET",
+    url = new URL(req.url);
+  if (email.endsWith("@sites.invalid")) return fail(401);
+  if (!get && req.headers.get("x-capitulo") !== "03") return fail(403);
+  const row = await db.prepare("SELECT * FROM chapter WHERE id=1").first();
+  if (!row) return fail(503, "Cadastro do Capítulo indisponível.");
+  const saved = JSON.parse(row.data),
+    d = init(migrate(structuredClone(saved)));
+  const link =
+      d.access.find((a) => a.userId === u.userId) ||
+      d.access.find((a) => !a.userId && email.endsWith("@gmail.com") && a.email.toLowerCase() === email),
+    mid = link?.member;
+  const role =
+    row.owner === u.userId || (env.ADMIN_EMAIL && email === env.ADMIN_EMAIL.toLowerCase())
+      ? "Administrador"
+      : link?.role === "Administrador"
+        ? "Membro"
+        : link?.role;
+  const upload = req.headers.get("content-type")?.startsWith("multipart/");
+  const body = get || upload ? {} : await req.json();
+  if (
+    link &&
+    role !== "Administrador" &&
+    !d.members.some((m) => m.id === mid && m.status === "Ativo")
+  )
+    return fail(403);
+  if (!role || (!link && body.action === "apply")) {
+    if (get) {
+      const row = await db
+        .prepare("SELECT * FROM pending WHERE email=?")
+        .bind(email)
+        .first();
+      return Response.json(
+        {
+          registration: true,
+          email,
+          initialName: u.fullName || "",
+          pending: submitted(row)?.userId === u.userId ? unpack(row) : null,
+        },
+        { status: 403, headers: { "Cache-Control": "private,no-store" } },
+      );
+    }
+    if (body.action === "apply") {
+      let info;
+      try {
+        info = registration(body);
+      } catch (e) {
+        return fail(400, e.message);
+      }
+      const { fullname, code, ...details } = info;
+      details.requestId = crypto.randomUUID();
+      details.userId = u.userId;
+      details.submitted = new Date().toISOString();
+      await db
+        .prepare(
+          "INSERT OR REPLACE INTO pending(email,fullname,code,details) VALUES(?,?,?,?)",
+        )
+        .bind(email, fullname, code, JSON.stringify(details))
+        .run();
+      return response({ email, ...info, ...details });
+    }
+    return fail(403);
+  }
+  d.responses = reconcileResponses(d);
+  const r = rights(d, role, mid),
+    { admin, finance } = r;
+  const rev = row.rev;
+  if (!get && role) {
+    try { await ensureWeekly(db); } catch { weeklyIssue=true; }
+  }
+  async function commit(next, summary, archive = false) {
+    const detail=changes(saved,next);
+    if(detail) summary += " — " + detail;
+    const json = JSON.stringify(next);
+    if (new TextEncoder().encode(json).length > 1300000)
+      return fail(413, "Espaço de registros insuficiente. Exporte os dados.");
+    const stmts = [
+      db
+        .prepare(
+          "INSERT INTO revisions SELECT rev,?,?,?,data FROM chapter WHERE id=1 AND rev=?",
+        )
+        .bind(email, new Date().toISOString(), summary, rev),
+      db
+        .prepare("UPDATE chapter SET data=?,rev=rev+1 WHERE id=1 AND rev=?")
+        .bind(json, rev),
+    ];
+    if (!archive && rev > 30)
+      stmts.push(
+        db
+          .prepare(
+            "UPDATE revisions SET snapshot=NULL WHERE rev<? AND summary NOT LIKE 'Transição%' AND snapshot IS NOT NULL",
+          )
+          .bind(rev - 30),
+      );
+    if (body.op === "eraseMember" && body.action === "portal") {
+      const link = saved.access.find((a) => a.member === body.id);
+      if (link)
+        stmts.push(
+          db
+            .prepare(
+              "DELETE FROM pending WHERE email=? AND EXISTS(SELECT 1 FROM chapter WHERE id=1 AND rev=? AND data=?)",
+            )
+            .bind(link.email, rev + 1, json),
+        );
+      const scrub = `snapshot=json_set(snapshot,'$.members',json((SELECT json_group_array(json(value)) FROM json_each(snapshot,'$.members') WHERE json_extract(value,'$.id')<>?)),
+      '$.access',json((SELECT json_group_array(json(value)) FROM json_each(snapshot,'$.access') WHERE json_extract(value,'$.member')<>?)),
+      '$.responses',json((SELECT json_group_array(json(CASE WHEN json_extract(value,'$.member')=? AND json_extract(value,'$.op') IN ('reason','sign') THEN json_set(value,'$.value','Registro anônimo') ELSE value END)) FROM json_each(snapshot,'$.responses'))))
+      WHERE snapshot IS NOT NULL AND EXISTS(SELECT 1 FROM json_each(snapshot,'$.members') WHERE json_extract(value,'$.id')=?) AND EXISTS(SELECT 1 FROM chapter WHERE id=1 AND rev=? AND data=?)`;
+      const args=[body.id,body.id,body.id,body.id,rev+1,json];
+      stmts.push(
+        db.prepare("UPDATE weekly_backups SET "+scrub).bind(...args),
+        db.prepare("UPDATE revisions SET actor=CASE WHEN actor=? THEN 'Anônimo' ELSE actor END, "+scrub).bind(link?.email||"",...args),
+        db.prepare("UPDATE revisions SET actor=CASE WHEN actor=? THEN 'Anônimo' ELSE actor END, summary=CASE WHEN instr(summary,?)>0 OR (?<>'' AND instr(summary,?)>0) THEN 'Registro anonimizado' ELSE summary END WHERE EXISTS(SELECT 1 FROM chapter WHERE id=1 AND rev=? AND data=?)")
+        .bind(link?.email||"",saved.members.find(m=>m.id===body.id)?.name||" ",link?.email||"",link?.email||"",rev+1,json)
+      );
+    }
+    const result = await db.batch(stmts);
+    return result[1].meta.changes
+      ? null
+      : fail(409, "Dados atualizados por outra pessoa. Recarregue a página.");
+  }
+  const queue = async () => {
+    if (!admin) return { requests: [] };
+    const rows = (
+      await db
+        .prepare("SELECT * FROM pending WHERE code <> '' ORDER BY rowid DESC")
+        .all()
+    ).results
+      .map(submitted)
+      .filter(Boolean)
+      .filter(
+        (x) =>
+          !d.access.some(
+            (a) =>
+              a.email.toLowerCase() === x.email ||
+              (a.userId && a.userId === x.userId),
+          ),
+      );
+    return {
+      requests: rows,
+    };
+  };
+  if (get) {
+    if (url.searchParams.has("registrations"))
+      return admin ? response(await queue()) : fail(403);
+    if (url.searchParams.has("session"))
+      return response({ rights: r, email, mid });
+    const file = url.searchParams.get("file"),
+      backup = url.searchParams.get("backup");
+    if (file) {
+      const photo = d.members.some((m) => m.photo === file),
+        proof = d.money.some(
+          (m) => m.proof === file && (finance || m.member === mid),
+        );
+      if (!photo && !proof) return fail(403);
+      const object = await env.BUCKET.get(file);
+      if (!object) return fail(404);
+      return new Response(object.body, {
+        headers: {
+          "Content-Type": object.httpMetadata.contentType,
+          "Cache-Control": "private,no-store",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Disposition": photo
+            ? "inline"
+            : 'attachment; filename="comprovante.' +
+              file.split(".").pop() +
+              '"',
+        },
+      });
+    }
+    if(url.searchParams.has("weekly")){
+      if(!admin)return fail(403);
+      const key=url.searchParams.get("weekly");
+      const record=await db.prepare("SELECT snapshot FROM weekly_backups WHERE week=?").bind(key).first();
+      if(!record)return fail(404);
+      return response(JSON.parse(record.snapshot));
+    }
+    if(url.searchParams.has("history")){
+      if(!admin)return fail(403);
+      const cursor=Number(url.searchParams.get("history"));
+      if(!Number.isSafeInteger(cursor)||cursor<0)return fail(400);
+      return response((await db.prepare("SELECT rev,actor,at,summary,snapshot IS NOT NULL AS available FROM revisions WHERE rev<? ORDER BY rev DESC LIMIT 150").bind(cursor).all()).results);
+    }
+    if (backup !== null) {
+      if (!admin) return fail(403);
+      const record = await db
+        .prepare("SELECT snapshot FROM revisions WHERE rev=?")
+        .bind(Number(backup))
+        .first();
+      return record?.snapshot
+        ? response(JSON.parse(record.snapshot))
+        : fail(404);
+    }
+    const billed = charge(d);
+    if (!saved.calendar271 || !saved.settings || billed) {
+      const conflict = await commit(
+        d,
+        billed ? "Mensalidades automáticas" : "Atualização do portal",
+      );
+      if (conflict) return conflict;
+      row.rev++;
+    }
+    const logs = admin
+      ? (
+          await db
+            .prepare(
+              "SELECT rev,actor,at,summary,snapshot IS NOT NULL AS available FROM revisions ORDER BY rev DESC LIMIT 150",
+            )
+            .all()
+        ).results
+      : [];
+    return response({
+      data: { ...view(d, role, mid, r), goals: [] },
+      rights: r,
+      logs,
+      weekly:admin?(await db.prepare("SELECT week,at,rev FROM weekly_backups ORDER BY week DESC LIMIT 12").all()).results:[],
+      weeklyIssue:admin&&weeklyIssue,
+      ...(await queue()),
+      initialName: u.fullName || "",
+      library: await library(db),
+      ai: !!(await db.prepare("SELECT id FROM ai_settings WHERE id=2").first()),
+      role,
+      email,
+      mid,
+      rev: row.rev,
+    });
+  }
+  if (upload) {
+    const f = await req.formData(),
+      kind = f.get("kind"),
+      id = f.get("id"),
+      file = f.get("file");
+    if (Number(f.get("rev")) !== rev) return fail(409, "Recarregue a página.");
+    const photo = kind === "photo",
+      item = (photo ? d.members : d.money).find((x) => x.id === id);
+    if (
+      !item ||
+      (photo
+        ? !admin && mid !== id
+        : (!finance && item.member !== mid) || item.paid !== "Pendente")
+    )
+      return fail(403);
+    const ext = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+      "application/pdf": "pdf",
+    }[file?.type];
+    if (!ext || (photo && ext === "pdf") || file.size > 5e6)
+      return fail(400, "Envie JPG, PNG, WebP ou comprovante PDF até 5 MB.");
+    const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    const magic = String.fromCharCode(...head);
+    if (
+      !(
+        (ext === "pdf" && magic.startsWith("%PDF-")) ||
+        (ext === "png" && magic.slice(1, 4) === "PNG") ||
+        (ext === "jpg" && head[0] === 255 && head[1] === 216) ||
+        (ext === "webp" &&
+          magic.startsWith("RIFF") &&
+          magic.slice(8) === "WEBP")
+      )
+    )
+      return fail(400, "O formato do arquivo não corresponde ao conteúdo.");
+    const key = crypto.randomUUID() + "." + ext;
+    await env.BUCKET.put(key, file.stream(), {
+      httpMetadata: { contentType: file.type },
+    });
+    item[photo ? "photo" : "proof"] = key;
+    const issue = await commit(
+      d,
+      photo ? "Foto de perfil" : "Comprovante anexado",
+    );
+    if (issue) await env.BUCKET.delete(key);
+    return issue || response({ done: true });
+  }
+  if (body.action && body.action !== "portal") {
+    if (body.action === "draft" && !r.secretary) return fail(403);
+    const res = await assist(db, role, body, env.AI_CONFIG_KEY);
+    if (
+      res.ok &&
+      ["connect", "disconnect", "add", "delete"].includes(body.action)
+    )
+      await commit(d, "Configuração da IA e biblioteca · " + body.action);
+    return res;
+  }
+  if (body.rev !== rev)
+    return fail(409, "Há alterações mais recentes. Recarregue a página.");
+  let next, summary;
+  if (body.action === "portal") {
+    try {
+      if (body.op === "grant" || body.op === "reject") {
+        if (!admin) return fail(403);
+        const row = await db
+          .prepare("SELECT * FROM pending WHERE email=?")
+          .bind(body.op === "grant" ? body.values.email : body.id)
+          .first();
+        if (!submitted(row) || unpack(row).requestId !== body.values.requestId)
+          return fail(409, "Solicitação alterada. Atualize o portal.");
+        body.values.request = unpack(row);
+      }
+      if (body.op === "reject") {
+        if (body.values.confirm !== "APAGAR") return fail(400);
+        if (!admin) return fail(403);
+        await db
+          .prepare("DELETE FROM pending WHERE email=?")
+          .bind(body.id)
+          .run();
+        next = d;
+      } else {
+        next = mutate(d, body, r, mid, email);
+        if (body.op === "grant" && body.values.request.picture) {
+          const m = next.members.find(
+            (x) => x.id === next.access.at(-1).member,
+          );
+          if (!m.photo) {
+            const key = crypto.randomUUID() + ".jpg";
+            await env.BUCKET.put(
+              key,
+              Uint8Array.from(
+                atob(body.values.request.picture.slice(23)),
+                (c) => c.charCodeAt(0),
+              ),
+              { httpMetadata: { contentType: "image/jpeg" } },
+            );
+            m.photo = key;
+          }
+        }
+      }
+      const names = {
+        elevate: "Elevação em lote · " + body.values?.cohort,
+        eraseMember: "Membro removido",
+        transition: "Transição de gestão",
+
+        profile: "Perfil",
+        record: "Registro",
+        remove: "Exclusão",
+        billing: "Mensalidades e Pix",
+        policy: "Permissões",
+        grant: "Aprovação de cadastro",
+        reject: "Solicitação recusada",
+        review: "Justificativa avaliada",
+        reason: "Justificativa enviada",
+        sign: "Assinatura de presença",
+        rsvp: "Confirmação de evento",
+        payment: "Comprovante avaliado",
+      };
+      summary =
+        names[body.op] +
+        (body.op === "payment"
+          ? " · " + body.id + (body.values.approve ? " aprovado" : " devolvido")
+          : "") +
+        (body.k ? " · " + ({docs:"Documentos",teams:"Comissões",history:"Trajetória",budgets:"Orçamentos"}[body.k]||"Registro") : "");
+    } catch (e) {
+      return fail(400, e.message);
+    }
+  } else {
+    if (!r.call) return fail(403);
+    const data = body.data;
+    if (
+      !data ||
+      !["lists", "events", "members", "money", "access"].every(
+        (k) =>
+          Array.isArray(data[k]) &&
+          data[k].every((x) => x && typeof x.id === "string"),
+      )
+    )
+      return fail(400);
+    if (
+      !finance &&
+      r.manage &&
+      JSON.stringify(data.money) !== JSON.stringify(view(d, role, mid, r).money)
+    )
+      return fail(403);
+    if (
+      admin &&
+      data.members.some(
+        (x) =>
+          !x.name?.trim() ||
+          (!x.demolay?.trim() &&
+            !d.members.some((m) => m.id === x.id && !m.demolay)),
+      )
+    )
+      return fail(400, "Confira o nome e o ID DeMolay.");
+    if (
+      admin &&
+      data.access.some((x) => !data.members.some((m) => m.id === x.member))
+    )
+      return fail(400, "Confira os membros vinculados às contas.");
+    if (
+      admin &&
+      d.members.some((m) => !data.members.some((x) => x.id === m.id))
+    )
+      return fail(400, "Use a confirmação APAGAR.");
+    if (admin && data.members.some((m) => !validCohort(m.cohort)))
+      return fail(400, "Confira a gestão de iniciação.");
+    if (
+      admin &&
+      data.members.some(
+        (m) =>
+          !d.members.some((old) => old.id === m.id) &&
+          m.position !== "Sem cargo",
+      )
+    )
+      return fail(400, "Novos membros começam sem cargo.");
+    if (
+      admin &&
+      d.access.some((a) => !data.access.some((x) => x.id === a.id)) &&
+      body.confirm !== "APAGAR"
+    )
+      return fail(400, "Digite APAGAR para excluir o acesso.");
+    const base = update(d, data, role);
+    next = {
+      ...d,
+      events: base.events.map(({ marks, ...e }) => e),
+      lists: base.lists,
+      money: finance ? data.money : d.money,
+    };
+    if (admin) {
+      Object.assign(next, {
+        members: data.members.map(({ mentor, ...m }) => {
+          const old = d.members.find((x) => x.id === m.id);
+          return old?.mentor ? { ...m, mentor: old.mentor } : m;
+        }),
+        access: data.access.map(({ userId, ...a }) => {
+          const old = d.access.find(
+            (x) =>
+              x.id === a.id &&
+              x.email.toLowerCase() === a.email.toLowerCase() &&
+              x.member === a.member,
+          );
+          return old?.userId ? { ...a, userId: old.userId } : a;
+        }),
+        term: data.term,
+      });
+      for (const a of next.access)
+        a.role = syncRole(next.members.find((m) => m.id === a.member));
+    }
+    summary = next.term !== saved.term ? "Alteração da gestão" : "Atualização";
+  }
+  for (const m of next.members) {
+    const old = saved.members.find((x) => x.id === m.id);
+    if (old?.position !== m.position || old?.grade !== m.grade)
+      next.history.unshift({
+        id: crypto.randomUUID(),
+        member: m.id,
+        date: body.op === "elevate" ? body.values.date : today(),
+        title: [next.term, m.position, m.grade].filter(Boolean).join(" · "),
+      });
+  }
+  if (body.action !== "portal" && r.manage && body.data?.docs) {
+    const before = new Set(d.docs.map((x) => x.id));
+    const additions = body.data.docs.filter((x) => !before.has(x.id));
+    if (
+      additions.length &&
+      r.secretary &&
+      additions.every(
+        (x) =>
+          x.level === "Secretaria" &&
+          x.kind === "Informativo" &&
+          typeof x.text === "string",
+      )
+    )
+      next.docs = [
+        ...additions.map((x) => {
+          next.docSerial = (next.docSerial || 0) + 1;
+          return {
+            ...x,
+            serial:
+              String(next.docSerial).padStart(3, "0") +
+              "/" +
+              today().slice(0, 4),
+            term: next.term,
+          };
+        }),
+        ...d.docs,
+      ];
+  }
+  next.responses = reconcileResponses(next);
+  const issue = validate(next);
+  if (issue) return fail(400, issue);
+  const fees = next.money
+    .filter((m) => m.type === "Mensalidade")
+    .map((m) => m.member + "|" + m.month);
+  if (
+    new Set(fees).size !== fees.length ||
+    next.money.some(
+      (m) =>
+        !(Number(m.value) > 0) ||
+        !Number.isSafeInteger(Math.round(Number(m.value) * 100)),
+    )
+  )
+    return fail(400, "Revise valores e mensalidades repetidas.");
+  const conflict = await commit(next, summary, body.op === "transition");
+  if (!conflict && body.action === "portal" && body.op === "eraseMember") {
+    const photo = saved.members.find((m) => m.id === body.id)?.photo;
+    if (
+      photo &&
+      !next.members.some((m) => m.photo === photo) &&
+      !next.money.some((m) => m.proof === photo)
+    )
+      await env.BUCKET.delete(photo);
+  }
+  if (!conflict && body.op === "grant")
+    await db
+      .prepare("DELETE FROM pending WHERE email=?")
+      .bind(body.values.email)
+      .run();
+  return (
+    conflict || response({ rev: rev + 1, access: admin ? next.access : [] })
+  );
+}
