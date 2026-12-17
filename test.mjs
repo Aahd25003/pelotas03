@@ -138,6 +138,20 @@ import vm from 'node:vm';
  }
  console.log('OK: cache offline, permissão de chamada, conflito, inscrição, VAPID simulado, avisos e cancelamento');
 }
+{
+ const values={name:'Reunião de teste',type:'Ritualística',place:'Sede',date:'2025-01-08',status:'Confirmado',list:'new',planned:[member.mid]};
+ const submitMeeting=rev=>api({action:'portal',op:'meeting',values,rev});
+ assert.notEqual((await submitMeeting((await (await api()).json()).rev)).status,200);
+ sqlite.exec("UPDATE sessions SET email='admin@example.com',uid='google:admin'");
+ const prior=await (await api()).json();
+ assert.equal((await submitMeeting(prior.rev)).status,200);
+ const after=await (await api()).json();
+ const meeting=after.data.sessions.at(-1);
+ assert.equal(after.data.events.find(e=>e.id===meeting.id).name,values.name);
+ assert.equal(after.data.lists.find(l=>l.id===meeting.list).time,'');
+ assert.equal((await submitMeeting(prior.rev)).status,409);
+ sqlite.exec("UPDATE sessions SET email='teste@gmail.com',uid='google:123'");
+}
 await auth(req('/auth/logout',session,{}),env);
 assert.equal((await api()).status,401);
 console.log('OK: assinatura local, nonce, repetição, e-mail, audiência, sessão, aprovação, cargo e logout');
@@ -197,4 +211,35 @@ import {unzipSync,strFromU8} from 'fflate';
  d.lists[0].date='2099-01-01';assert.throws(()=>compose(d,r,f));
  d.lists[0].date='2025-03-01';d.lists[0].marks.a='Ausente';assert.throws(()=>compose(d,r,f));
  console.log('OK: sete modelos, visibilidade, numeração, presença, financeiro e Word');
+}
+
+import {seats,syncMeetings} from './app/ritual.js';
+import {report as monthlyReport} from './app/core.js';
+import {view as meetingView} from './app/api/portal.js';
+{
+ const d={members:[{id:'a',status:'Ativo',position:'Tesoureiro'},{id:'b',status:'Ativo',position:'Sem cargo'}],sessions:[],events:[],access:[],responses:[],money:[],teams:[],history:[],docs:[{id:'i',kind:'Informativo',level:'Todos'},{id:'m',kind:'Ata',level:'Secretaria'}],lists:[{id:'l',date:'2025-05-04',marks:{a:'Presente'}}]};
+ const fixed=JSON.stringify(d.members),admin={call:true,manage:true,admin:true},clerk={call:true,secretary:true};
+ const values={name:'Reunião',date:'2025-05-04',time:'',place:'Sede',type:'Ritualística',status:'Pré-agendado',leader:'a',bulletin:'i',planned:['a'],list:'l'};
+ const save=(r,id,v)=>mutate(d,{op:'meeting',id,values:v},r);
+ assert.equal(seats.length,23);
+ assert.throws(()=>save({},null,values));
+ save(admin,null,values);
+ const id=d.events[0].id;
+ assert.equal(d.lists.length,1);assert.equal(d.lists[0].place,'Sede');
+ assert.throws(()=>save(clerk,id,{...values,date:'2025-05-05'}));
+ const done={...values,status:'Realizado',actual:['b']};
+ save(clerk,id,done);
+ assert.equal(d.sessions[0].actual[0],'b');assert.equal(d.sessions[0].planned[0],'a');
+ assert.equal(d.members[1].position,'Sem cargo');assert.equal(JSON.stringify(d.members),fixed);
+ assert.match(monthlyReport(d,'2025-05',false),/Ata pendente/);
+ save(clerk,id,{...done,minutes:'m'});
+ assert.doesNotMatch(monthlyReport(d,'2025-05',false),/Ata pendente/);
+ assert.equal(meetingView(d,'Membro','b',{}).sessions[0].minutes,'restricted');
+ d.events[0].time='14:00';syncMeetings(d);assert.equal(d.lists[0].time,'14:00');
+ assert.equal(d.lists[0].marks.a,'Presente');
+ save(admin,null,{...values,date:'2025-06-02',list:'new'});
+ assert.equal(d.lists.length,2);
+ assert.throws(()=>save(admin,null,{...values,name:'Outra'}));
+ assert.throws(()=>save(admin,null,{...done,date:'2099-06-04'}));
+ console.log('OK: 23 posições, substituição, cargos, permissões, documentos, chamada e fechamento');
 }
