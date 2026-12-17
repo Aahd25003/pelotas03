@@ -35,40 +35,50 @@ export function init(d) {
 }
 export function charge(d, month = monthNow()) {
   const s = d.settings;
-  if (!s.enabled || s.start > month || s.last >= month) return false;
-  const begin = s.last && s.last >= s.start ? s.last : s.start;
-  let cursor = begin;
-  if (begin === s.last) {
-    const x = new Date(begin + "-01T12:00Z");
+  if (!s.enabled || s.start > month || s.last > month) return false;
+  // Revisit the open month for late admissions. Keep deliberate deletions.
+  const same = s.last === month;
+  const seen = new Set(same ? d.feeProcessed || [] : []);
+  const existing = new Set(d.money.filter(x => x.type === "Mensalidade")
+    .map(x => JSON.stringify([x.member, x.month])));
+  let changed = !same;
+  let cursor = s.start;
+  if (!same && s.last && s.last >= s.start) {
+    const x = new Date(s.last + "-01T12:00Z");
     x.setUTCMonth(x.getUTCMonth() + 1);
     cursor = x.toISOString().slice(0, 7);
   }
+  if (same) cursor = month;
   while (cursor <= month) {
     for (const m of d.members.filter(
       (x) =>
         x.status === "Ativo" && (!x.joined || x.joined.slice(0, 7) <= cursor),
     )) {
-      if (
-        !d.money.some(
-          (x) =>
-            x.member === m.id && x.month === cursor && x.type === "Mensalidade",
-        )
-      )
-        d.money.push({
-          id: crypto.randomUUID(),
-          name: "Mensalidade",
-          type: "Mensalidade",
-          paid: "Pendente",
-          date: cursor + "-01",
-          month: cursor,
-          member: m.id,
-          value: s.fee,
-        });
+      if (cursor === month) {
+        if (seen.has(m.id)) continue;
+        seen.add(m.id);
+        changed = true;
+      }
+      const key = JSON.stringify([m.id, cursor]);
+      if (existing.has(key)) continue;
+      existing.add(key);
+      d.money.push({
+        id: crypto.randomUUID(),
+        name: "Mensalidade",
+        type: "Mensalidade",
+        paid: "Pendente",
+        date: cursor + "-01",
+        month: cursor,
+        member: m.id,
+        value: s.fee,
+      });
     }
     const dt = new Date(cursor + "-01T12:00Z");
     dt.setUTCMonth(dt.getUTCMonth() + 1);
     cursor = dt.toISOString().slice(0, 7);
   }
+  if (!changed) return false;
+  d.feeProcessed = [...seen];
   s.last = month;
   return true;
 }
@@ -89,7 +99,7 @@ export function rights(d, role, mid) {
   };
 }
 export function view(d, role, mid, r) {
-  const { polls, tasks, posts, lessons, grades, ...out } = project(
+  const { feeProcessed, polls, tasks, posts, lessons, grades, ...out } = project(
     d,
     role,
     mid,
@@ -248,6 +258,7 @@ export function mutate(d, b, r, mid, email) {
       for(const k of ["actual","planned"])s[k]=s[k].map(m=>m===id?"":m)
     }
     d.members = d.members.filter((m) => m.id !== id);
+    if (d.feeProcessed) d.feeProcessed = d.feeProcessed.filter(x => x !== id);
     d.access = d.access.filter((a) => a.member !== id);
     for (const t of d.teams) {
       if (t.leader === id) t.leader = "";
