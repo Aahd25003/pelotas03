@@ -1,6 +1,8 @@
 // @ts-nocheck
 import { ensureWeekly, changes, period } from "./weekly.js";
 import { validCohort, registration, unpack } from "../registration";
+import {broadcast} from "../../push.js";
+import {seal,unseal} from "./cloud.js";
 import {syncMeetings} from "../ritual";
 import { migrate } from "../meetings";
 import { library, assist } from "./assistant";
@@ -115,6 +117,44 @@ export async function handle(req,env,u) {
   const r = rights(d, role, mid),
     { admin, finance } = r;
   const rev = row.rev;
+  if(params==="?notices"){
+    if(!get&&!admin)return fail(403);
+    if(!get&&body.rev!==rev)return fail(409,"Os membros mudaram. Atualiza a página e confere os destinatários.");
+    const secret=env.AI_CONFIG_KEY;
+    if(!secret||secret.length!==64)return fail(503,"Configuração de avisos indisponível.");
+    await db.prepare("CREATE TABLE IF NOT EXISTS p03_notices(id TEXT PRIMARY KEY,created TEXT,issuer TEXT,audience TEXT,content TEXT,result TEXT)").run();
+    if(get){
+      const history=admin&&req.headers.get("x-history")==="1";
+      if(!history&&!link)return response([]);
+      const rows=await db.prepare("SELECT * FROM p03_notices WHERE ?=1 OR EXISTS(SELECT 1 FROM json_each(audience) WHERE value=?) ORDER BY created DESC LIMIT 30").bind(history?1:0,link?.id||"").all();
+      const items=[];
+      for(const row of rows.results){
+        try{
+          const {title,text,target,visible}=await unseal(secret,row.content);
+          items.push({id:row.id,created:row.created,title,text,...(history?{target,visible,result:JSON.parse(row.result)}:{})});
+        }catch{}
+      }
+      return response(items);
+    }
+    const {id,target,visible}=body;
+    const title=typeof body.title==="string"?body.title.trim():"";
+    const text=typeof body.text==="string"?body.text.trim():"";
+    if(!/^[0-9a-f-]{36}$/.test(id)||!title||!text||title.length>60||text.length>300||typeof visible!=="boolean"||typeof target!=="string")return fail(400,"Confira o destinatário, o título e a mensagem.");
+    const targets=new Set(d.access.filter(a=>(target==="all"||a.member===target)&&d.members.some(m=>m.status==="Ativo"&&m.id===a.member)).map(a=>a.id));
+    if(!targets.size)return fail(400,"Nenhum membro ativo com acesso vinculado.");
+    const content=await seal(secret,{title,text,target,visible});
+    const claim=await db.prepare("INSERT OR IGNORE INTO p03_notices VALUES(?,?,?,?,?,NULL)").bind(id,new Date().toISOString(),u.userId,JSON.stringify([...targets]),content).run();
+    if(!claim.meta.changes)return fail(409,"Este aviso já foi registrado. Confira o histórico.");
+    let stats;
+    try{
+      const message=visible?{id,title,text}:{id,title:"Capítulo Pelotas nº 03",text:"Novo aviso da administração. Abre o portal para ler."};
+      const {accepted,expired,failed}=await broadcast(env,d,targets,null,message);
+      stats={accepted,expired,failed};
+    }catch{stats={unknown:true}}
+    stats.accounts=targets.size;
+    await db.prepare("UPDATE p03_notices SET result=? WHERE id=?").bind(JSON.stringify(stats),id).run();
+    return response(stats);
+  }
   if (!get && role) {
     try { await ensureWeekly(db); } catch { weeklyIssue=true; }
   }
