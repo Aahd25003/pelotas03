@@ -62,14 +62,34 @@ export async function handle(req,env,u) {
       d.access.find((a) => a.userId === u.userId) ||
       d.access.find((a) => !a.userId && email.endsWith("@gmail.com") && a.email.toLowerCase() === email),
     mid = link?.member;
+  const primary = (env.ADMIN_EMAIL || "").trim().toLowerCase();
+  const manager = primary ? email === primary : row.owner === u.userId;
+  // Grants live outside editable chapter records and restored snapshots.
+  await db.prepare("CREATE TABLE IF NOT EXISTS p03_admins(email TEXT PRIMARY KEY, granted TEXT NOT NULL)").run();
+  const delegated = await db.prepare("SELECT email FROM p03_admins WHERE email=?").bind(email).first();
   const role =
-    row.owner === u.userId || (env.ADMIN_EMAIL && email === env.ADMIN_EMAIL.toLowerCase())
+    row.owner === u.userId || manager || delegated
       ? "Administrador"
       : link?.role === "Administrador"
         ? "Membro"
         : link?.role;
   const upload = req.headers.get("content-type")?.startsWith("multipart/");
   const body = get || upload ? {} : await req.json();
+  if(params==="?administrators"){
+    if(!manager)return fail(403);
+    if(!get){
+      const target=typeof body.email==="string"?body.email.trim().toLowerCase():"";
+      if(!["add","remove"].includes(body.action)||body.confirm!==target||
+        target.length>254||target===primary||target===email||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target))return fail(400,"Confira o e-mail e a confirmação.");
+      if(d.access.some(a=>a.userId===row.owner&&a.email?.toLowerCase()===target))return fail(400,"A conta proprietária é protegida.");
+      const result=body.action==="add"?
+        await db.prepare("INSERT OR IGNORE INTO p03_admins VALUES(?,?)").bind(target,new Date().toISOString()).run():
+        await db.prepare("DELETE FROM p03_admins WHERE email=?").bind(target).run();
+      if(!result.meta.changes)return fail(409,"Este acesso já foi alterado. Atualize a lista.");
+    }
+    return response({admins:(await db.prepare("SELECT email,granted FROM p03_admins ORDER BY email").all()).results});
+  }
   if (
     link &&
     role !== "Administrador" &&
@@ -354,6 +374,7 @@ export async function handle(req,env,u) {
     return response({
       data: { ...view(d, role, mid, r), goals: [] },
       rights: r,
+      ...(manager?{manageAdmins:true}:{}),
       logs,
       weekly:admin?(await db.prepare("SELECT week,at,rev FROM weekly_backups ORDER BY week DESC LIMIT 12").all()).results:[],
       weeklyIssue:admin&&weeklyIssue,
