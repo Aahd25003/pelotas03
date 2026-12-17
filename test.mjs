@@ -117,8 +117,10 @@ import vm from 'node:vm';
    const inbox=await (await notices()).json();
    assert.equal(inbox.length,2);assert.equal(inbox[0].title,notice.title);assert.ok(!('target' in inbox[0]));
    console.log('OK: notificações administrativas simuladas, destinatário, histórico privado e duplicidade');
-   globalThis.fetch=async()=>new Response(null,{status:410});
-   assert.equal((await push('test',apple)).status,502);
+   let attempts=0;
+   globalThis.fetch=async(url,opt)=>{attempts++;assert.equal(opt.headers.Urgency,'high');return new Response(null,{status:opt.body?415:410})};
+   const probe=await worker.fetch(req('/push',session,{action:'test',endpoint:apple,keys,receipt:crypto.randomUUID()}),env);
+   assert.equal(probe.status,502);assert.equal(attempts,2);
    assert.equal((await (await push('status',apple)).json()).active,false);
    for(const bad of ['https://notify.windows.com.example.org/w/x','http://wns2-db5p.notify.windows.com/w/x','https://wns.notify.windows.com:8000/w','https://fake-notify.windows.com/w'])assert.equal(allowedEndpoint(bad),false);
    for(const ep of ['https://wns2-db5p.notify.windows.com/w/?token=test','https://wns2-bl2p.notify.windows.com/w/?token=test','https://fcm.googleapis.com/wp/android','https://fcm.googleapis.com/fcm/send/desktop','https://updates.push.services.mozilla.com/wpush/v2/desktop']){
@@ -147,6 +149,16 @@ import vm from 'node:vm';
  const events={},self={location:{origin},addEventListener:(k,f)=>events[k]=f};
  const cache={match:async path=>'offline '+path};
  vm.runInNewContext(fs.readFileSync('dist/sw.js','utf8'),{self,URL,caches:{open:async()=>cache}});
+ let feedback;
+ self.clients={matchAll:async()=>[{postMessage:m=>feedback=m}]};
+ const sample={id:'local-test',title:'Teste',text:'Mensagem',test:true};
+ for(const shown of [true,false]){
+   self.registration={showNotification:async()=>{if(!shown)throw Error('blocked')}};
+   let promise;
+   events.push({data:{json:()=>sample},waitUntil:p=>promise=p});
+   await promise;assert.equal(feedback.receipt,sample.id);assert.equal(feedback.shown,shown);
+ }
+ console.log('OK: confirmação por aparelho e bloqueio de exibição simulados');
  for(const path of ['/api','/auth/start','/push','/api?file=1','/portal.js','/']){
    let result;
    events.fetch({request:new Request(origin+path),respondWith:value=>result=value});

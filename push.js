@@ -54,9 +54,15 @@ async function deliver(endpoint,keys,client,message){
  if(!allowedEndpoint(endpoint))return 410;
  const key=await crypto.subtle.importKey('jwk',keys.jwk,{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
  const jwt=await new SignJWT({}).setProtectedHeader({typ:'JWT',alg:'ES256'}).setSubject('https://pelotas03.pages.dev/').setAudience(new URL(endpoint).origin).setExpirationTime('1h').sign(key);
- const body=client?await payload(client,message):undefined;
- const res=await fetch(endpoint,{method:'POST',redirect:'error',headers:{...(body?{'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream'}:{}),TTL:'14400',Authorization:'vapid t='+jwt+', k='+keys.key},body,signal:AbortSignal.timeout(6500)});
+ let body;
+ if(client)try{body=await payload(client,message)}catch{body=undefined}
+ const send=async body=>{
+ const res=await fetch(endpoint,{method:'POST',redirect:'error',headers:{Urgency:'high',...(body?{'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream'}:{}),TTL:'14400',Authorization:'vapid t='+jwt+', k='+keys.key},body,signal:AbortSignal.timeout(6500)});
  return res.status;
+ };
+ const status=await send(body);
+ // A rejected content encoding can still receive a generic push with no private data.
+ return body&&[400,413,415].includes(status)?send(undefined):status;
 }
 export function due(d,member,day){
  const tomorrow=new Date(Date.parse(day)+86400000).toISOString().slice(0,10);
@@ -73,7 +79,7 @@ export async function pushRoute(req,env){
  const d=JSON.parse((await db.prepare('SELECT data FROM chapter WHERE id=1').first()).data);
  const link=d.access.find(x=>x.userId===u.userId)||d.access.find(x=>!x.userId&&u.email.endsWith('@gmail.com')&&x.email.toLowerCase()===u.email);
  if(!link||!d.members.some(m=>m.id===link.member&&m.status==='Ativo'))return reply({},403);
- const {action,endpoint,keys:provided}=await req.json();
+ const {action,endpoint,keys:provided,receipt}=await req.json();
  const normalize=value=>typeof value==='string'?value.replace(/={1,2}$/,'').replaceAll('+','-').replaceAll('/','_'):'';
  const client=provided?{p256dh:normalize(provided.p256dh),auth:normalize(provided.auth)}:null;
  if(client&&(!/^[A-Za-z0-9_-]{87}$/.test(client.p256dh)||!/^[A-Za-z0-9_-]{22}$/.test(client.auth)))return reply({},400);
@@ -90,7 +96,14 @@ export async function pushRoute(req,env){
    const now=Date.now();
    const claim=await db.prepare('INSERT INTO p03_tests VALUES(?,?) ON CONFLICT(id) DO UPDATE SET at=excluded.at WHERE at<?').bind(id,now,now-60000).run();
    if(!claim.meta.changes)return reply({},429);
-   const status=await deliver(endpoint,await credentials(env),(await unseal(secret,prior.sealed)).client).catch(()=>0);
+   const saved=await unseal(secret,prior.sealed);
+   if(saved.user!==link.id)return reply({},403);
+   const test=typeof receipt==='string'&&/^[a-f0-9-]{36}$/.test(receipt)?{id:receipt,title:'Pelotas 03 · Teste',text:'Este aparelho recebeu o teste de notificações.',test:true}:undefined;
+   if(client){
+     try{await crypto.subtle.importKey('raw',base64url.decode(client.p256dh),{name:'ECDH',namedCurve:'P-256'},false,[])}catch{return reply({},400)}
+     await db.prepare('UPDATE p03_devices SET sealed=? WHERE id=? AND member=? AND sealed=?').bind(await seal(secret,{...saved,client}),id,link.member,prior.sealed).run();
+   }
+   const status=await deliver(endpoint,await credentials(env),client||saved.client,test).catch(()=>0);
    if(status===404||status===410)await db.prepare('DELETE FROM p03_devices WHERE id=? AND member=?').bind(id,link.member).run();
    return reply({provider:status},status>=200&&status<300?200:502);
  }
@@ -190,8 +203,8 @@ export async function broadcast(env,d,targets,campaign,message){
     const s=await deliver(endpoint,keys,client,message);
     if(s===410||s===404){stats.expired++;await db.prepare('DELETE FROM p03_devices WHERE id=? AND sealed=?').bind(row.id,row.sealed).run()}
     else if(s>=200&&s<300)stats.accepted++;
-    else stats.failed++;
-   }catch{stats.failed++}
+    else {stats.failed++;(stats.errors??=[]).push('HTTP '+s)}
+   }catch(e){stats.failed++;(stats.errors??=[]).push(e.name==='TimeoutError'?'tempo esgotado':'conexão ou assinatura')}
  }));
  return stats;
 }
