@@ -22,9 +22,21 @@ self.addEventListener('push',e=>{
   let m;
   try{m=e.data?.json()}catch{}
   const custom=typeof m?.title==='string'&&typeof m?.text==='string'&&typeof m?.id==='string';
-  e.waitUntil(self.registration.showNotification(custom?m.title:'Capítulo Pelotas nº 03',{
-    body:custom?m.text:'Há lembretes para ti. Abre o portal para consultar.',icon:'/icon-192.png',tag:custom?'notice-'+m.id:'pelotas03-diario'
-  }));
+  e.waitUntil((async()=>{
+    const title=custom?m.title:'Capítulo Pelotas nº 03';
+    const body=custom?m.text:'Há lembretes para ti. Abre o portal para consultar.';
+    let shown=false;
+    try{
+      await self.registration.showNotification(title,{body,icon:'/icon-192.png',silent:false,tag:custom?'notice-'+m.id:'alert-'+Date.now()});
+      shown=true;
+    }catch{
+      try{await self.registration.showNotification(title,{body});shown=true}catch{}
+    }
+    if(custom&&m.test===true){
+      const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+      for(const client of clients)client.postMessage({receipt:m.id,shown});
+    }
+  })());
 });
 self.addEventListener('notificationclick',e=>{
   e.notification.close();
