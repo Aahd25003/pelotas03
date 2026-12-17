@@ -468,3 +468,11 @@ import {elapsed,confirmBirth,promote,award,archiveAwards,dailySenior} from './ap
  assert.equal(meetingView(d,'Escrivão','other',{secretary:true}).members[0].birthDate,'1990-01-01')
  console.log('OK: privacidade e confirmação restrita à Secretaria')
 }
+{
+ const d={members:[{id:'a'}],events:[{id:'e'}],responses:[{op:'rsvp',id:'e',member:'a'},{op:'rsvp',id:'e',member:'b'},{op:'sign',id:'l',member:'a'}]}
+ mutate(d,{op:'withdraw',id:'e'},{},'a')
+ assert.equal(d.responses.length,2)
+ assert.equal(d.responses[0].member,'b')
+ assert.throws(()=>mutate(d,{op:'launchCleanup',values:{count:1,confirm:'LIMPAR'}},{admin:false},'a'))
+ assert.equal(d.responses[1].op,'sign')
+}

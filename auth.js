@@ -18,7 +18,7 @@ export async function identity(req,db){
 }
 export async function auth(req,env,keys=remote){
  const url=new URL(req.url),db=env.DB;
- if(!db)return reply({error:"Banco de testes em configuração."},503);
+ if(!db)return reply({error:"Portal temporariamente indisponível."},503);
  if(req.method==='POST'&&(req.headers.get('origin')!==url.origin||req.headers.get('x-capitulo')!=='03'))return reply({},403);
  if(req.method==='POST'&&url.pathname==='/auth/logout'){
    const old=read(req,sid);

@@ -710,10 +710,10 @@ export function RSVP({ e }) {
         <select
           aria-label="Confirmar participação"
           value={answers.find((x) => x.member === mid)?.value || ""}
-          onChange={(ev) => run("rsvp", { value: ev.target.value }, e.id)}
+          onChange={(ev) => run(ev.target.value ? "rsvp" : "withdraw", { value: ev.target.value }, e.id)}
         >
-          <option disabled value="">
-            Confirmar participação
+          <option value="" disabled={!answers.some(x=>x.member===mid)}>
+            {answers.some(x=>x.member===mid)?"Retirar resposta":"Confirmar participação"}
           </option>
           <option>Vou</option>
           <option>Talvez</option>
@@ -1524,6 +1524,7 @@ export function JoinQueue() {
 }
 export function AdminExtra() {
   const { d, run, state,load } = use();
+  const replies=d.responses.filter(x=>x.op==="rsvp");
   useEffect(()=>{
     const update=e=>{if(e.detail.kind==='version')load().catch(()=>alert("Atualize a página para consultar as versões."))};
     window.addEventListener('trash03',update);
@@ -1533,6 +1534,14 @@ export function AdminExtra() {
     <>
       <Trash/>
       <JoinQueue />
+      {state.manageAdmins && !d.launchComplete && today()==="2026-12-17" && replies.length>0 && <section>
+        <h2>Respostas de teste</h2>
+        <p>Respostas de participação antes da abertura do portal · {replies.length}</p>
+        {d.events.filter(e=>replies.some(x=>x.id===e.id)).map(e=><p key={e.id}>{when(e.date)} · {e.name} · {replies.filter(x=>x.id===e.id).length}</p>)}
+        <form onSubmit={e=>{e.preventDefault();run("launchCleanup",{count:replies.length,confirm:values(e).confirm})}}>
+        <label>Digite LIMPAR para retirar todas as respostas de participação. Eventos e chamadas serão preservados.<input name="confirm" required pattern="LIMPAR"/></label>
+        <button>Limpar respostas de teste</button></form>
+      </section>}
       <section>
         <h2>Transição de gestão</h2>
         <p>
@@ -2034,7 +2043,7 @@ function CashGraph({ d, month }) {
         </div>
       ))}
       <p>
-        Entradas de {br(current.inflow)} · Saídas de {br(current.outflow)}
+        Entradas de {br(current.inflow)} · Saídas de {br(current.outflow || 0)}
       </p>
       <p>Mensalidades pendentes no mês · {br(current.pending)}</p>
       <small>

@@ -286,6 +286,14 @@ export function mutate(d, b, r, mid, email) {
     check(validBirthday(v.birthday), "Aniversário inválido. Use dia e mês.");
     check(!target.birthDate||target.birthDate.slice(5)===v.birthday,"Peça à Secretaria para corrigir a data confirmada.");
     target.birthday = v.birthday || "";
+  } else if(op==="withdraw"){
+    check(me&&d.events.some(e=>e.id===id));
+    d.responses=d.responses.filter(x=>!(x.op==="rsvp"&&x.member===mid&&x.id===id));
+  } else if(op==="launchCleanup"){
+    const count=d.responses.filter(x=>x.op==="rsvp").length;
+    check(r.admin&&!d.launchComplete&&count>0&&v.count===count&&v.confirm==="LIMPAR"&&today()==="2026-12-17","Confira as respostas antes de concluir a limpeza.");
+    d.responses=d.responses.filter(x=>x.op!=="rsvp");
+    d.launchComplete=true;
   } else if (["rsvp", "sign", "reason"].includes(op)) {
     check(me, "Vincule a conta ao cadastro de membro.");
     const e = (op === "rsvp" ? d.events : d.lists).find((x) => x.id === id);

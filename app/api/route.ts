@@ -455,6 +455,7 @@ export async function handle(req,env,u) {
   let next, summary;
   if (body.action === "portal") {
     try {
+      if(body.op==="launchCleanup"&&!manager)return fail(403);
       if (body.op === "grant" || body.op === "reject") {
         if (!admin) return fail(403);
         const row = await db
@@ -499,6 +500,7 @@ export async function handle(req,env,u) {
         transition: "Transição de gestão",
 
         confirmBirth:"Secretaria · Confirmação de nascimento",
+        withdraw:"Resposta retirada",launchCleanup:"Limpeza das respostas de teste",
         profile: "Perfil",
         record: "Registro",
         pin:"Aviso principal fixado",unpin:"Aviso principal retirado",
