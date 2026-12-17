@@ -51,7 +51,7 @@ export function cashSeries(d, month) {
 }
 export const isMeeting = (e) =>
   /reuni[aã]o|ritual[ií]stica|administrativa/i.test([e.name, e.type].join(" "));
-export const upcoming = (x, now = Date.now()) =>
+export const upcoming = (x, now = Date.now()) => x.status!=="Realizado"&&x.status!=="Cancelado"&&
   Date.parse(
     x.date +
       "T" +

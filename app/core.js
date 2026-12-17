@@ -52,7 +52,7 @@ export function report(d, month, financial) {
       ? "Frequência registrada de " + percent(att) + "%"
       : "Sem chamadas preenchidas",
     "",
-    ...events.map((e) => when(e.date) + " · " + e.name),
+    ...events.map((e) => when(e.date) + " · " + e.name + (e.status==="Realizado"&&!d.sessions?.find(s=>s.id===e.id)?.minutes?" · Ata pendente":"")),
     ...lists.map(
       (e) =>
         when(e.date) +

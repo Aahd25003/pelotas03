@@ -1,4 +1,5 @@
 "use client";
+import {Gatherings} from "./gatherings";
 import {InstallCard,PushWelcome} from "./mobile";
 import { eligible, validCohort } from "./registration";
 import { upcoming } from "./insights";
@@ -73,6 +74,7 @@ const labels = [
     "Configurações",
     "Notificações",
     "Busca",
+    "Reuniões",
   ],
   icons = [
     LayoutDashboard,
@@ -90,6 +92,7 @@ const labels = [
     Settings,
     Bell,
     Search,
+    Users,
   ],
   keys = ["", "members", "events", "", "", "money", "access"],
   sing = ["", "membro", "evento", "", "", "lançamento", "acesso"];
@@ -129,6 +132,7 @@ export default function App() {
   }, []);
   const [chat, setChat] = useState([]);
   const [state, S] = useState(),
+    [meeting, chooseMeeting] = useState(""),
     [page, P] = useState(location.hash==="#avisos"?13:0),
     [modal, M] = useState(),
     [menu, N] = useState(false),
@@ -383,6 +387,7 @@ export default function App() {
   }
   function go(i, obj) {
     P(i);
+    chooseMeeting(i===15?obj?.id||"": "");
     selectPerson(i === 7 ? obj?.id || "" : "");
     if (i === 2 && obj?.date) H(obj.date.slice(0, 7));
     N(false);
@@ -550,7 +555,7 @@ export default function App() {
       {content}
       {(i === 1 ? admin : i === 5 ? r.finance : edit) && i > 0 && (
         <>
-          <button title="Editar" aria-label={i===1?"Editar "+x.name:"Editar"} onClick={() => open(i, x)}>
+          <button title="Editar" aria-label={i===1?"Editar "+x.name:"Editar"} onClick={() => i===2&&d.sessions?.some(s=>s.id===x.id)?go(15,x):open(i, x)}>
             <Pencil />
           </button>
           <button title="Excluir" aria-label={i===1?"Excluir "+x.name:"Excluir"} onClick={() => remove(i, x)}>
@@ -590,12 +595,12 @@ export default function App() {
           return check ? (
             <div className="row" key={e.id}>
               {info}
-              {call && (
+              {d.sessions?.some(s=>s.list===e.id)?<button onClick={()=>go(15,d.sessions.find(s=>s.list===e.id))}>Ficha</button>:call && (
                 <button aria-label="Editar reunião" onClick={() => open(10, e)}>
                   <Pencil />
                 </button>
               )}
-              {edit && (
+              {edit && !d.sessions?.some(s=>s.list===e.id) && (
                 <button
                   aria-label="Excluir lista"
                   onClick={() => {
@@ -646,6 +651,7 @@ export default function App() {
               e,
               <>
                 {info}
+                {(r.call||d.sessions?.some(s=>s.id===e.id))&&e.status!=="Cancelado"&&<button className="soft" onClick={()=>go(15,e)}>Ficha</button>}
                 <RSVP e={e} />
               </>,
             )
@@ -773,7 +779,7 @@ export default function App() {
           </div>
         </div>
         <label>Capítulo</label>
-        {[0, 2, 3, 1, 9].map(nav)}
+        {[0, 2, 15, 3, 1, 9].map(nav)}
         <label>Ferramentas</label>
         {[11, 5, 4].map(nav)}
         <hr />
@@ -1330,7 +1336,7 @@ export default function App() {
           </>
         )}
 
-        <Extra />
+        {page===15?<Gatherings {...{d,r,run,open,go,setPaper,busy}} selected={meeting} choose={id=>{chooseMeeting(id);window.scrollTo(0,0)}}/>:<Extra />}
       </main>
       {modal?.i === 9 && (
         <Importer

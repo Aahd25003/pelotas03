@@ -1113,6 +1113,7 @@ export function Finance() {
           Gerar relatório em PDF
         </Action>
       </div>
+      {d.events.filter(e=>e.date.startsWith(month)&&e.status==="Realizado"&&!d.sessions?.find(s=>s.id===e.id)?.minutes).map(e=><p key={e.id}><b>Ata pendente</b> · {when(e.date)} · {e.name}</p>)}
       <CashGraph d={d} month={month} />
       {["Caixa", "Fundo patrimonial"].map((f) => (
         <p key={f}>
