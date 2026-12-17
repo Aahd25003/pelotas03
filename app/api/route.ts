@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { ensureWeekly, changes, period } from "./weekly.js";
 import { validCohort, registration, unpack } from "../registration";
+import {syncMeetings} from "../ritual";
 import { migrate } from "../meetings";
 import { library, assist } from "./assistant";
 import { update, validate, syncRole } from "../permissions";
@@ -382,6 +383,7 @@ export async function handle(req,env,u) {
 
         profile: "Perfil",
         record: "Registro",
+        meeting:"Ficha e escala da reunião",detachMeeting:"Ficha desvinculada",
         syncCall: "Chamada atualizada",
         remove: "Exclusão",
         billing: "Mensalidades e Pix",
@@ -525,6 +527,7 @@ export async function handle(req,env,u) {
         ...d.docs,
       ];
   }
+  try{syncMeetings(next)}catch(e){return fail(400,e.message)}
   next.responses = reconcileResponses(next);
   const issue = validate(next);
   if (issue) return fail(400, issue);

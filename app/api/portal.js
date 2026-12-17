@@ -1,3 +1,4 @@
+import {applyMeeting} from "../ritual.js";
 import {
   eligible,
   validCohort,
@@ -11,6 +12,7 @@ const check = (v, t = "Sem permissão para esta alteração.") => {
 };
 export function init(d) {
   for (const k of [
+    "sessions",
     "teams",
     "docs",
     "history",
@@ -95,6 +97,10 @@ export function view(d, role, mid, r) {
   return {
     ...out,
     archives: [],
+    sessions:(d.sessions||[]).map(s=>{
+      const visible=id=>d.docs.some(x=>x.id===id&&(x.level==="Todos"||(r.secretary&&x.level==="Secretaria")));
+      return {...s,minutes:s.minutes&&!visible(s.minutes)?"restricted":s.minutes,bulletin:s.bulletin&&!visible(s.bulletin)?"restricted":s.bulletin}
+    }),
     docs: d.docs.filter(
       (x) => x.level === "Todos" || (r.secretary && x.level === "Secretaria"),
     ),
@@ -152,7 +158,11 @@ export function mutate(d, b, r, mid, email) {
     me = d.members.find((m) => m.id === mid);
   const ref = () => crypto.randomUUID(),
     stamp = () => new Date().toISOString();
-  if(op==="syncCall"){
+  if(op==="meeting")return applyMeeting(d,id,v,r,today());
+  if(op==="detachMeeting"){
+    check(r.manage&&d.sessions.some(x=>x.id===id));
+    d.sessions=d.sessions.filter(s=>s.id!==id);
+  }else if(op==="syncCall"){
     const list=d.lists.find(x=>x.id===id);
     check(r.call && list && v.marks && typeof v.marks==="object" && !Array.isArray(v.marks));
     const ids=new Set(d.members.map(m=>m.id));
@@ -178,6 +188,7 @@ export function mutate(d, b, r, mid, email) {
       );
     if (op === "remove") {
       check(prev, "Registro inexistente.");
+      if(k==="docs")for(const s of d.sessions||[])for(const f of ["minutes","bulletin"])if(s[f]===id)s[f]="";
       d[k] = d[k].filter((x) => x.id !== id);
     } else {
       const x = { id: prev?.id || ref(), created: prev?.created || stamp() };
@@ -224,6 +235,10 @@ export function mutate(d, b, r, mid, email) {
     check(
       r.admin && v.confirm === "APAGAR" && d.members.some((m) => m.id === id),
     );
+    for(const s of d.sessions||[]){
+      if(s.leader===id)s.leader="";
+      for(const k of ["actual","planned"])s[k]=s[k].map(m=>m===id?"":m)
+    }
     d.members = d.members.filter((m) => m.id !== id);
     d.access = d.access.filter((a) => a.member !== id);
     for (const t of d.teams) {
