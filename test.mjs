@@ -316,3 +316,31 @@ import {rights as monthlyRights} from './app/api/portal.js';
  assert.equal(monthlyRights(d,'Membro','a').triad,false);
  console.log('OK: aviso único, privacidade, prazo, filtros mensais, prioridade e validação da IA');
 }
+
+import {charge as chargeFees} from './app/api/portal.js';
+{
+ const d={members:[],money:[],settings:{fee:'10.00',start:'2027-02',enabled:true}};
+ assert.equal(chargeFees(d,'2027-01'),false);
+ assert.equal(chargeFees(d,'2027-02'),true);
+ d.members.push({id:'a',status:'Ativo',joined:'2027-02-03'},{id:'b',status:'Inativo'},{id:'c',status:'Ativo',joined:'2027-04-01'});
+ assert.equal(chargeFees(d,'2027-02'),true);
+ assert.deepEqual(d.money.map(x=>x.member),['a']);
+ assert.equal(chargeFees(d,'2027-02'),false);
+ d.money=[]; // lançamento excluído pela tesouraria
+ assert.equal(chargeFees(d,'2027-02'),false);
+ d.members[1].status='Ativo';
+ d.money.push({member:'b',month:'2027-02',type:'Mensalidade',paid:'Pago'});
+ chargeFees(d,'2027-02');
+ assert.equal(d.money.length,1);
+ assert.equal(d.money[0].paid,'Pago');
+ chargeFees(d,'2027-04');
+ assert.equal(d.money.length,6);
+ d.settings.enabled=false;
+ assert.equal(chargeFees(d,'2027-05'),false);
+ assert.equal(d.money.length,6);
+ const shell=fs.readFileSync('dist/sw.js','utf8').match(/const shell=\[(.*?)\]/)[1];
+ for(const file of ['/palacio.svg','/logo.jpeg','/brasao.svg'])assert.ok(shell.includes(file));
+ for(const path of shell.matchAll(/'([^']+)'/g))assert.ok(fs.existsSync('dist'+path[1]));
+ await worker.scheduled({},env);
+ console.log('OK: admissão tardia, exclusão, pagamento manual, pausa, cache e agendamento');
+}
