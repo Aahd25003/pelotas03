@@ -1,0 +1,24 @@
+name: Verificar prazos do Capítulo
+on:
+  schedule:
+    - cron: '23 12,15,18,21 * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verificar notificações em lotes
+        shell: bash
+        run: |
+          for batch in {1..15}; do
+            response=$(curl --max-time 25 --retry 2 --fail --silent --show-error https://pelotas03.pages.dev/reminders)
+            status=$(jq -r '.status' <<< "$response")
+            case "$status" in
+              ok|outside-window) exit 0 ;;
+              more) sleep 1 ;;
+              *) exit 1 ;;
+            esac
+          done
+          exit 1
