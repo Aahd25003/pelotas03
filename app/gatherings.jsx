@@ -27,7 +27,7 @@ export function Gatherings({d,r,run,open,go,setPaper,selected,choose,busy}){
  </div>
 }
 function Sheet({event,saved,d,r,run,open,go,setPaper,choose,busy}){
- const [v,V]=useState(()=>({...sameDetails(event||{date:today(),type:'Ritualística'}),status:event?.status||stages[0],leader:'',planned:[],actual:[],bulletin:'',minutes:'',list:'',...saved}));
+ const [v,V]=useState(()=>({...sameDetails(event||{date:today(),type:'Ritualística'}),placeState:event?.placeState||'Confirmado',status:event?.status||stages[0],leader:'',planned:[],actual:[],bulletin:'',minutes:'',list:'',...saved}));
  const [dirty,change]=useState(false);
  function patch(x){change(true);V(prev=>({...prev,...x}))}
  const field=k=>({value:v[k]||'',onChange:e=>patch({[k]:e.target.value})});
@@ -49,6 +49,7 @@ function Sheet({event,saved,d,r,run,open,go,setPaper,choose,busy}){
  <header><button type="button" onClick={()=>{if(!dirty||confirm('Voltar sem salvar a ficha?'))choose('')}}><ArrowLeft/>Reuniões</button>{r.call&&<button disabled={busy} className="primary">Salvar ficha</button>}</header>
  <section><h2>{event?.name||'Nova reunião'}</h2>
  <div className="pair03">{[['name','Nome'],['type','Tipo de reunião'],['date','Data','date'],['time','Horário opcional','time'],['place','Local']].map(([k,t,type])=><label key={k}>{t}<input disabled={!r.manage} required={k==='name'||k==='date'} type={type||'text'} {...field(k)} onChange={e=>patch({[k]:e.target.value,...(k==='date'&&v.list!==saved?.list?{list:''}:{})})}/></label>)}
+ <label>Local informado<select disabled={!r.manage} {...field("placeState")}><option>Confirmado</option><option>Provisório</option></select></label>
  <label>Responsável<select disabled={!r.call} {...field('leader')}>{options(v.leader)}</select></label>
  <label>Situação<select disabled={!r.call} {...field('status')}>{stages.map((x,i)=><option disabled={(!r.manage&&i!==2&&x!==(event?.status||stages[0]))||(i===2&&v.date>today())} value={x} key={x}>{titles[i].slice(0,-1)}</option>)}</select></label>
  {r.call&&<label>Chamada<select {...field('list')}><option value="">Sem vínculo</option><option value="new">Criar ao salvar a ficha</option>{d.lists.filter(l=>(l.date===v.date||l.id===saved?.list)&&!d.sessions.some(x=>x.list===l.id&&x.id!==event?.id)).map(l=><option key={l.id} value={l.id}>{l.name} · {Object.keys(l.marks||{}).length} registros</option>)}</select></label>}

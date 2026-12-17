@@ -13,7 +13,7 @@ export function applyMeeting(d,id,v,r,today){
  const {date,time,name}=fields;
  check(name&&/^\d{4}-\d\d-\d\d$/.test(date)&&Number.isFinite(Date.parse(date))&&new Date(date).toISOString().startsWith(date)&&(!time||/^([01]\d|2[0-3]):[0-5]\d$/.test(time)),'Confira nome, data e horário.');
  check(['Pré-agendado','Confirmado','Realizado'].includes(v.status)&&!(v.status==='Realizado'&&date>today),'Confira a situação e a data da reunião.');
- const details={...fields,status:v.status};
+ const details={...fields,status:v.status,placeState:r.manage?(v.placeState==="Provisório"?"Provisório":"Confirmado"):(event?.placeState||"Confirmado")};
  if(!r.manage)check(event&&Object.keys(fields).every(k=>fields[k]===(event[k]||'').trim())&&(event.status===v.status||v.status==='Realizado'||(!event.status&&v.status==='Pré-agendado')),'Somente a diretoria pode alterar a agenda.');
  check(!d.events.some(e=>e.id!==id&&e.date===date&&(e.time||'')===time&&e.name.trim().toLowerCase()===name.toLowerCase()),'Já existe esse encontro. Abra a ficha pelo calendário.');
  const record={id:id||crypto.randomUUID()};

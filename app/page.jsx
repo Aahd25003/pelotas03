@@ -1,4 +1,5 @@
 "use client";
+import {Featured,PinEditor,Monthly,MyFees} from "./overview";
 import {Notices} from "./notices";
 import {Gatherings} from "./gatherings";
 import {InstallCard,PushWelcome} from "./mobile";
@@ -76,6 +77,8 @@ const labels = [
     "Notificações",
     "Busca",
     "Reuniões",
+    "Pendências mensais",
+    "Minhas mensalidades",
   ],
   icons = [
     LayoutDashboard,
@@ -94,6 +97,8 @@ const labels = [
     Bell,
     Search,
     Users,
+    ClipboardCheck,
+    Wallet,
   ],
   keys = ["", "members", "events", "", "", "money", "access"],
   sing = ["", "membro", "evento", "", "", "lançamento", "acesso"];
@@ -781,6 +786,7 @@ export default function App() {
         </div>
         <label>Capítulo</label>
         {[0, 2, 15, 3, 1, 9].map(nav)}
+        {r.triad&&nav(16)}
         <label>Ferramentas</label>
         {[11, 5, 4].map(nav)}
         <hr />
@@ -805,6 +811,7 @@ export default function App() {
           </div>
           <Tools />
         </div>
+        {page===0&&<Featured pin={d.featured} go={go}/>}
         {page===0&&<InstallCard compact install={install}/>}
         {pending?.owner===email && r.call && <section>
           <h2>Chamada pendente</h2>
@@ -1281,6 +1288,7 @@ export default function App() {
         {page===13&&<Notices state={state}/>}
         {page === 6 && admin && (
           <>
+            <PinEditor pin={d.featured} run={run} busy={busy}/>
             <Notices history state={state}/>
             <AdminExtra />
             <CloudSetup
@@ -1339,7 +1347,9 @@ export default function App() {
           </>
         )}
 
-        {page===15?<Gatherings {...{d,r,run,open,go,setPaper,busy}} selected={meeting} choose={id=>{chooseMeeting(id);window.scrollTo(0,0)}}/>:<Extra />}
+        {page===16&&r.triad&&<Monthly {...{state,go,open}}/>}
+        {page===17&&<MyFees d={d} mid={mid}/>}
+        {page>=16?null:page===15?<Gatherings {...{d,r,run,open,go,setPaper,busy}} selected={meeting} choose={id=>{chooseMeeting(id);window.scrollTo(0,0)}}/>:<Extra />}
       </main>
       {modal?.i === 9 && (
         <Importer
@@ -1480,6 +1490,7 @@ export default function App() {
                       {field("date", "Data", "date", today)}
                       {field("time", "Horário (opcional)", "time", "", true)}
                       {field("place", "Local (opcional)", "text", "", true)}
+                      {field("placeState","Local informado",["Confirmado","Provisório"],"Confirmado")}
                       {field(
                         "type",
                         "Tipo de evento (opcional)",

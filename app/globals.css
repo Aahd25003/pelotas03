@@ -3458,3 +3458,18 @@ aside .profile small {
 form.plain.meet03{width:100%;max-height:none;overflow:visible;padding:0;background:transparent;border:none;box-shadow:none}
 .meet03 .pair03 label{margin:0}
 .meet03 .pair03 input,.meet03 .pair03 select{max-width:100%;margin:0}
+
+.headline03{display:flex;align-items:center;gap:14px;text-align:left;background:linear-gradient(115deg,#112846,#214368);color:#fff;width:100%;border:1px solid #c9a45d;border-left:5px solid #dfb96e;border-radius:17px;padding:17px 20px;margin:0 0 18px;white-space:normal;box-shadow:0 6px 18px #152b4712}
+.headline03 span{flex:1;min-width:0;overflow-wrap:anywhere}
+.screen03 .headline03 small,.headline03 svg{color:#f8d791}
+.screen03 .headline03 small{display:block;letter-spacing:.12em;font-size:10px;font-weight:800;margin-bottom:4px}
+.screen03 .headline03 b{color:white;font-size:16px}
+.review03{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.review03 header{flex-wrap:wrap;gap:10px}
+.review03 input{width:auto;max-width:100%}
+.counts03{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.counts03 button{display:grid;grid-template-columns:1fr auto;text-align:left;white-space:normal;padding:16px;min-width:0;border:1px solid #8299b855;border-radius:16px}
+.counts03 button[aria-pressed=true]{outline:2px solid #bf934c}
+.counts03 b{font-size:24px}.counts03 span{grid-column:1/-1;font-size:13px}
+.review03 details,.review03 .soft{margin-top:16px}.review03 .grow{min-width:0;overflow-wrap:anywhere}
+@media(max-width:560px){.counts03{grid-template-columns:1fr;gap:6px}.counts03 button{grid-template-columns:auto 1fr auto;align-items:center;padding:10px 13px}.counts03 b{grid-column:3;grid-row:1;font-size:20px}.counts03 span{grid-column:2;grid-row:1}.headline03{padding:14px}}

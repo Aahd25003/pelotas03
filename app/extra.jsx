@@ -1021,6 +1021,7 @@ function Code({ payload }) {
 }
 export function Payment({ m }) {
   const { d, r, mid, run, setPaper, name } = use();
+  if(m.type==="Despesa"&&r.finance)return <div className="full">{m.proof?<a href={asset(m.proof)}>Baixar comprovante</a>:<Upload kind="proof" id={m.id}/>}</div>;
   if (m.type !== "Mensalidade" || (!r.finance && m.member !== mid)) return null;
   const payload = d.settings.pix && pix(d.settings, m);
   return (
@@ -1851,7 +1852,7 @@ function Finder() {
   const { d, labels, go, alerts, page, r, setPaper } = use(),
     [q, Q] = useState("");
   const all = [
-    ...labels.flatMap((n, i) => (!n || (i === 6 && !r.admin) ? [] : [[n, i]])),
+    ...labels.flatMap((n, i) => (!n || (i===16&&!r.triad) || (i === 6 && !r.admin) ? [] : [[n, i]])),
     ...d.members.map((m) => [m.name + " · " + m.demolay, 7, m]),
     ...d.events.map((e) => [when(e.date) + " · " + e.name, 2, e]),
     ...d.lists.map((e) => [when(e.date) + " · " + e.name, 3]),
@@ -2062,7 +2063,7 @@ export function MySpace() {
         </button>
       )}
       {me && (
-        <button onClick={() => go(5)}>
+        <button onClick={() => go(17)}>
           <span className="badge03">
             <Wallet />
           </span>
