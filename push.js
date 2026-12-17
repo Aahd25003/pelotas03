@@ -34,7 +34,7 @@ async function derive(input,salt,info,length){
  const key=await crypto.subtle.importKey('raw',input,'HKDF',false,['deriveBits']);
  return new Uint8Array(await crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt,info},key,length*8));
 }
-async function payload(client){
+async function payload(client,message){
  const ua=base64url.decode(client.p256dh),auth=base64url.decode(client.auth);
  if(ua.length!==65||ua[0]!==4||auth.length!==16)throw Error('subscription');
  const curve={name:'ECDH',namedCurve:'P-256'};
@@ -47,14 +47,14 @@ async function payload(client){
  const cek=await derive(ikm,salt,bytes('Content-Encoding: aes128gcm\0'),16);
  const iv=await derive(ikm,salt,bytes('Content-Encoding: nonce\0'),12);
  const key=await crypto.subtle.importKey('raw',cek,'AES-GCM',false,['encrypt']);
- const record=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes('03\x02'));
+ const record=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes((message?JSON.stringify(message):'03')+'\x02'));
  return join(salt,[0,0,16,0,65],pub,new Uint8Array(record));
 }
-async function deliver(endpoint,keys,client){
+async function deliver(endpoint,keys,client,message){
  if(!allowedEndpoint(endpoint))return 410;
  const key=await crypto.subtle.importKey('jwk',keys.jwk,{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
  const jwt=await new SignJWT({}).setProtectedHeader({typ:'JWT',alg:'ES256'}).setSubject('https://pelotas03.pages.dev/').setAudience(new URL(endpoint).origin).setExpirationTime('1h').sign(key);
- const body=client?await payload(client):undefined;
+ const body=client?await payload(client,message):undefined;
  const res=await fetch(endpoint,{method:'POST',redirect:'error',headers:{...(body?{'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream'}:{}),TTL:'14400',Authorization:'vapid t='+jwt+', k='+keys.key},body,signal:AbortSignal.timeout(6500)});
  return res.status;
 }
@@ -173,7 +173,7 @@ export function recipients(old,d,owner,adminEmail,application=false){
 }
 
 // One delivery attempt per enrolled device per change, independent of daily reminders.
-export async function broadcast(env,d,targets,campaign){
+export async function broadcast(env,d,targets,campaign,message){
  const db=env.DB;
  const stats={accepted:0,expired:0,failed:0,skipped:0};
  if(!targets.size)return stats;
@@ -187,7 +187,7 @@ export async function broadcast(env,d,targets,campaign){
     const {endpoint,user,client}=await unseal(env.AI_CONFIG_KEY,row.sealed);
     if(!targets.has(user)||!d.access.some(a=>a.id===user&&a.member===row.member)||!d.members.some(m=>m.id===row.member&&m.status==='Ativo')){stats.skipped++;return}
     if(campaign&&!(await db.prepare('INSERT OR IGNORE INTO p03_sent VALUES(?,?)').bind(campaign,row.id).run()).meta.changes){stats.skipped++;return}
-    const s=await deliver(endpoint,keys,client);
+    const s=await deliver(endpoint,keys,client,message);
     if(s===410||s===404){stats.expired++;await db.prepare('DELETE FROM p03_devices WHERE id=? AND sealed=?').bind(row.id,row.sealed).run()}
     else if(s>=200&&s<300)stats.accepted++;
     else stats.failed++;
