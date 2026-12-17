@@ -189,6 +189,19 @@ import vm from 'node:vm';
  assert.equal((await submitMeeting(prior.rev)).status,409);
  sqlite.exec("UPDATE sessions SET email='teste@gmail.com',uid='google:123'");
 }
+{
+ const pin=async(op,values={})=>api({action:'portal',op,values,rev:(await(await api()).json()).rev});
+ assert.notEqual((await pin('pin',{target:'fees',until:'2099-12-31'})).status,200);
+ assert.equal((await api({action:'monthlySummary',month:'2025-01'})).status,403);
+ sqlite.exec("UPDATE sessions SET email='admin@example.com',uid='google:admin'");
+ assert.equal((await pin('pin',{target:'agenda',text:'Agenda',until:'2099-12-31'})).status,200);
+ assert.equal((await pin('pin',{target:'fees',text:'privado',month:'fevereiro',until:'2099-12-31'})).status,200);
+ const featured=await (await worker.fetch(req('/api?featured',session),env)).json();
+ assert.match(featured.featured.text,/fevereiro/);assert.doesNotMatch(featured.featured.text,/privado/);
+ assert.equal((await pin('unpin')).status,200);
+ assert.equal((await (await api()).json()).data.featured,null);
+ sqlite.exec("UPDATE sessions SET email='teste@gmail.com',uid='google:123'");
+}
 await auth(req('/auth/logout',session,{}),env);
 assert.equal((await api()).status,401);
 console.log('OK: assinatura local, nonce, repetição, e-mail, audiência, sessão, aprovação, cargo e logout');
@@ -279,4 +292,27 @@ import {view as meetingView} from './app/api/portal.js';
  assert.throws(()=>save(admin,null,{...values,name:'Outra'}));
  assert.throws(()=>save(admin,null,{...done,date:'2099-06-04'}));
  console.log('OK: 23 posições, substituição, cargos, permissões, documentos, chamada e fechamento');
+}
+
+import {monthly,digest,safeOrder,makePin} from './app/monthly.js';
+import {rights as monthlyRights} from './app/api/portal.js';
+{
+ const d={settings:{},members:[{id:'a',position:'Segundo Conselheiro',status:'Ativo'}],sessions:[{id:'done',minutes:'doc'}],events:[
+ {id:'done',date:'2027-03-01',status:'Realizado'},
+ {id:'old',date:'2027-03-02',status:'Realizado'},
+ {id:'sat',date:'2027-03-06',place:'A definir'},
+ {id:'later',date:'2027-03-21',place:'Sede',placeState:'Provisório'},
+ {id:'ok',date:'2027-03-09',place:'Sede'},
+ {id:'cancel',date:'2027-03-06',status:'Cancelado'},
+ {id:'other',date:'2027-04-01'}],
+ money:[{id:'x',date:'2027-03-03',type:'Despesa'},{id:'y',date:'2027-03-01',type:'Despesa',hasReceipt:true},{id:'z',date:'2027-03-01',type:'Despesa',proof:'arquivo'}]};
+ const items=monthly(d,'2027-03','2027-03-04');
+ assert.deepEqual(items.map(x=>x.id),['sat','old','x','later']);
+ const groups=digest(items,'2027-03-04');
+ assert.deepEqual(safeOrder(groups,'[1,2,0]'),[0,1,2]);
+ assert.throws(()=>safeOrder(groups,'[1,2,9]'));
+ assert.throws(()=>makePin({until:'2027-03-01',target:'fees'},'2027-03-04'));
+ assert.equal(monthlyRights(d,'Diretoria','a').triad,true);
+ assert.equal(monthlyRights(d,'Membro','a').triad,false);
+ console.log('OK: aviso único, privacidade, prazo, filtros mensais, prioridade e validação da IA');
 }
