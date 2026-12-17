@@ -3473,3 +3473,67 @@ form.plain.meet03{width:100%;max-height:none;overflow:visible;padding:0;backgrou
 .counts03 b{font-size:24px}.counts03 span{grid-column:1/-1;font-size:13px}
 .review03 details,.review03 .soft{margin-top:16px}.review03 .grow{min-width:0;overflow-wrap:anywhere}
 @media(max-width:560px){.counts03{grid-template-columns:1fr;gap:6px}.counts03 button{grid-template-columns:auto 1fr auto;align-items:center;padding:10px 13px}.counts03 b{grid-column:3;grid-row:1;font-size:20px}.counts03 span{grid-column:2;grid-row:1}.headline03{padding:14px}}
+
+/* Pelotas • fachada do Paço e navegação */
+:root:not(.dark) body {
+  background: radial-gradient(ellipse at 90% 0%,#fdfaf3,transparent 46%),#f3f6fa;
+  background-attachment:fixed;
+}
+body aside {
+  overflow-y:auto;
+  scrollbar-width:thin;
+  scrollbar-color:#50647d transparent;
+  background:linear-gradient(165deg,#102f53,#091e39 65%,#0c2544);
+}
+body aside .brand {border-bottom:1px solid #ebce912e;padding-bottom:18px}
+body aside button[aria-current="page"] {
+  background:linear-gradient(100deg,#edcd902b,#c2d8f211);
+  box-shadow:inset 3px 0 #efc77c;
+  color:#ffe1aa;
+}
+body aside button:hover:not([aria-current]) {background:#ffffff13;color:#fff}
+.screen03 .heroV3:before {
+  background:linear-gradient(90deg,#091e3b 2%,#102d50 37%,#17385ade 57%,#16365633),
+    url(/palacio.svg) right 3% bottom / min(54%,580px) auto no-repeat,
+    radial-gradient(ellipse at 82% 95%,#355473,#102844 70%);
+}
+.screen03 .heroV3:after {display:none}
+.screen03 .heroV3 {box-shadow:0 12px 30px #071d391a;border:1px solid #ffffff18}
+.screen03 .heroV3 h2 {overflow-wrap:anywhere}
+.screen03 .eyebrow03 {display:flex;align-items:center;gap:10px}
+.screen03 .heroV3 .eyebrow03 span {width:28px;height:2px;background:#e8c07b;border-radius:2px}
+.screen03 .title h1 {letter-spacing:-.04em}
+.screen03 .metric03 button {position:relative;text-align:left;min-width:0}
+.screen03 .metric03 button h2 {overflow-wrap:anywhere}
+.screen03 .metric03 button:last-child h2,.balance03 h1,.screen03.view5 .row b {
+  font-variant-numeric:tabular-nums;
+}
+.screen03 .row .grow {min-width:0}
+.screen03 .row:focus-within {background:var(--wash)}
+.screen03 .empty {border:1px dashed var(--line);color:var(--muted)}
+.login03 {box-shadow:0 24px 68px #071d3926,0 3px 10px #071d390b}
+.join03 .guide03 {line-height:1.65;color:var(--muted)}
+body :is(button,a,summary):focus-visible {outline:3px solid #c18c32;outline-offset:3px}
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  .screen03 .metric03 button,.launch03 button,button.primary {transition:transform .16s,box-shadow .16s}
+  .screen03 .metric03 button:hover,.launch03 button:hover,button.primary:hover {
+    transform:translateY(-2px);box-shadow:0 7px 18px #102d501c;
+  }
+  .screen03 .metric03 button:hover {border-color:#c19b58}
+}
+@media(max-width:700px) {
+  .screen03 .heroV3:before {
+    background:linear-gradient(95deg,#091f3af7,#0b2647bc),url(/palacio.svg) right bottom/95% auto no-repeat,#193d60;
+  }
+  .screen03 .heroV3 {border-radius:19px}
+  .screen03 .metric03 {gap:10px}
+  .screen03 .metric03 button {padding:14px 12px}
+  .screen03 .metric03 button h2 {font-size:clamp(17px,4.7vw,22px)}
+  .screen03 .metric03 button:last-child:nth-child(odd) {grid-column:1/-1}
+  .screen03 .title button,.screen03 .launch03 button,.top button {min-height:44px}
+  .screen03 .row {row-gap:10px}
+  .screen03.view5 .row {flex-wrap:wrap}
+  .screen03.view5 .row .grow {flex:1 1 135px}
+  .screen03.view5 .row b {overflow-wrap:anywhere}
+  .screen03 {padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+}
