@@ -1,3 +1,4 @@
+import {council} from "./council.js";
 import {promote,archiveAwards} from '../trajectory.js';
 // @ts-nocheck
 import { ensureWeekly, changes, period } from "./weekly.js";
@@ -140,6 +141,7 @@ export async function handle(req,env,u) {
   const r = rights(d, role, mid),
     { admin, finance } = r;
   const rev = row.rev;
+  if(url.searchParams.has("council"))return council(db,d,r,get,body,rev,url.searchParams.get("previous"));
   if(get&&params==="?featured")return response({featured:d.featured?.until>=today()?d.featured:null});
   if(!get&&body.action==="monthlySummary"){
     if(!r.triad)return fail(403);

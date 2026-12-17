@@ -91,6 +91,7 @@ export function rights(d, role, mid) {
   const p = d.settings.policies?.[office] || {};
   return {
     admin,
+    council: !!mid && (admin||director) && ["Mestre Conselheiro","Primeiro Conselheiro","Segundo Conselheiro"].includes(office),
     triad: admin || (director && ["Mestre Conselheiro","Primeiro Conselheiro","Segundo Conselheiro"].includes(office)),
     finance: admin || office === "Tesoureiro",
     manage: admin || director,

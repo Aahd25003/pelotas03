@@ -476,3 +476,26 @@ import {elapsed,confirmBirth,promote,award,archiveAwards,dailySenior} from './ap
  assert.throws(()=>mutate(d,{op:'launchCleanup',values:{count:1,confirm:'LIMPAR'}},{admin:false},'a'))
  assert.equal(d.responses[1].op,'sign')
 }
+
+import {summary as councilSummary,days as requiredDays} from './app/council.js'
+import {council} from './app/api/council.js'
+{
+ const d={term:'2027/1',settings:{},members:[{id:'x',name:'Exemplo',status:'Ativo',position:'Segundo Conselheiro'}],lists:['2027-02-01','2027-02-15','2027-03-12'].map(date=>({date,marks:{x:'Ausente'}})),events:[],money:[]}
+ const r=monthlyRights(d,'Diretoria','x')
+ assert.ok(r.council)
+ assert.equal(monthlyRights(d,'Administrador','y').council,false)
+ assert.equal((await council(db,d,{},true)).status,403)
+ const rev=sqlite.prepare('SELECT rev FROM chapter').get().rev
+ const state=await (await council(db,d,r,true)).json()
+ assert.equal((await council(db,d,r,false,state,rev)).status,200)
+ assert.equal((await council(db,d,r,false,state,rev)).status,409)
+ const b=state.board,s=councilSummary(d,b,b.start,b.end,'2027-02-20')
+ assert.equal(s.alerts[0].streak,2)
+ assert.equal(s.timeline[0][1],null)
+ assert.equal(s.timeline[2][1],0)
+ assert.equal(requiredDays.length,9)
+ assert.equal(s.required.length,5)
+ assert.ok(reportPdf(s.report).length>500)
+ assert.ok(workbook(s.report).length>500)
+ console.log('OK: painel, restrição de acesso, concorrência, datas, alertas e relatórios')
+}

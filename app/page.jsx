@@ -1,3 +1,4 @@
+import {Council} from "./Council.jsx";
 import {Exports} from "./archive";
 "use client";
 import {Featured,PinEditor,Monthly,MyFees} from "./overview";
@@ -80,6 +81,7 @@ const labels = [
     "Reuniões",
     "Pendências mensais",
     "Minhas mensalidades",
+    "Painel da Gestão",
   ],
   icons = [
     LayoutDashboard,
@@ -100,6 +102,7 @@ const labels = [
     Users,
     ClipboardCheck,
     Wallet,
+    Landmark,
   ],
   keys = ["", "members", "events", "", "", "money", "access"],
   sing = ["", "membro", "evento", "", "", "lançamento", "acesso"];
@@ -832,6 +835,7 @@ export default function App() {
         </div>
         <label>Capítulo</label>
         {[0, 2, 15, 3, 1, 9].map(nav)}
+        {r.council&&nav(18)}
         {r.triad&&nav(16)}
         <label>Ferramentas</label>
         {[11, 5, 4].map(nav)}
@@ -1387,6 +1391,7 @@ export default function App() {
         )}
 
         {page===16&&r.triad&&<Monthly {...{state,go,open}}/>}
+        {page===18&&r.council&&<Council key={d.term} d={d} go={go}/>}
         {page===17&&<MyFees d={d} mid={mid}/>}
         {page>=16?null:page===15?<Gatherings {...{d,r,run,open,go,setPaper,busy}} selected={meeting} choose={id=>{chooseMeeting(id);window.scrollTo(0,0)}}/>:<Extra />}
       </main>
