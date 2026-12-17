@@ -229,10 +229,11 @@ import vm from 'node:vm';
    await promise;assert.equal(feedback.receipt,sample.id);assert.equal(feedback.shown,shown);
  }
  console.log('OK: confirmação por aparelho e bloqueio de exibição simulados');
- for(const path of ['/api','/auth/start','/push','/api?file=1','/portal.js','/']){
+ const scriptPath=fs.readFileSync('dist/index.html','utf8').match(/src="([/]portal-[a-f0-9]+[.]js)"/)[1];
+ for(const path of ['/api','/auth/start','/push','/api?file=1',scriptPath,'/']){
    let result;
    events.fetch({request:new Request(origin+path),respondWith:value=>result=value});
-   assert.equal(await result,['/portal.js','/'].includes(path)?'offline '+path:undefined);
+   assert.equal(await result,[scriptPath,'/'].includes(path)?'offline '+path:undefined);
  }
  console.log('OK: cache offline, permissão de chamada, conflito, inscrição, VAPID simulado, avisos e cancelamento');
 }

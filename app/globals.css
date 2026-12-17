@@ -3430,8 +3430,8 @@ aside .profile small {
 .choices03 svg{width:16px}
 .choices03 [aria-pressed=true]{background:white;color:#102746;box-shadow:0 2px 6px #1232}
 .guide03 h2{font:normal 27px Georgia,serif;color:#102746;margin:24px 0 16px}
-.step03,.tip03{display:flex;gap:13px;margin-bottom:18px}
-.step03 span{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#edf3fa;color:#1d507e}
+.get03 .step03,.tip03{display:flex;gap:13px;margin-bottom:18px}
+.get03 .step03 span{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#edf3fa;color:#1d507e}
 .tip03{background:#fff7e6;padding:16px;border-radius:14px}
 .tip03 svg{flex:none;color:#91651f}
 .get03 .copy03{color:#164a78;background:none;padding:4px 0}
@@ -3587,11 +3587,11 @@ button.discard03:hover {background:#cf667919}
 .folio03 h2{font-size:19px;margin:0;letter-spacing:-.4px;color:#132f51}
 .duration03{color:#866324;margin:16px 0 12px;background:linear-gradient(105deg,#fcf5e7,#fcfaf5);border-left:3px solid #cca65d;padding:12px 16px;border-radius:0 12px 12px 0}
 .duration03 b{font-size:21px;color:#152e49}
-.milestone03{position:relative;display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:10px;padding:7px 0;font-size:13px}
-.milestone03 i{display:grid;place-items:center;border-radius:50%;width:34px;height:34px;background:#edf1f6;color:#6a8098}
+:is(.milestone03,.step03){position:relative;display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:10px;padding:7px 0;font-size:13px}
+:is(.milestone03,.step03) i{display:grid;place-items:center;border-radius:50%;width:34px;height:34px;background:#edf1f6;color:#6a8098}
 .done03 i{background:#123556;color:#ffe4aa}
-.milestone03 span{color:#52657d;font-size:12px;text-align:right}
-.milestone03:has(+.milestone03):after{content:'';position:absolute;bottom:-7px;height:14px;width:2px;left:16px;background:#d7dfeb}
+:is(.milestone03,.step03) span{color:#52657d;font-size:12px;text-align:right}
+:is(.milestone03,.step03):has(+:is(.milestone03,.step03)):after{content:'';position:absolute;bottom:-7px;height:14px;width:2px;left:16px;background:#d7dfeb}
 .folio03 details{padding-top:14px;margin-top:12px;border-top:1px solid #e4e9ef;font-size:13px}
 .folio03 summary{cursor:pointer;font-weight:700}
 .collection03{grid-column:1/-1}
@@ -3610,30 +3610,30 @@ button.discard03:hover {background:#cf667919}
 .earned03 small{color:#176654;font-weight:700}
 .award03:not(.earned03) .coin03{opacity:.75;filter:saturate(.7)}
 @container(max-width:760px){.folio03>div:first-child,.life03{grid-column:1/-1}.gallery03{grid-template-columns:repeat(2,1fr)}}
-@container(max-width:440px){.milestone03{grid-template-columns:34px 1fr;gap:2px 12px}.milestone03 i{grid-row:span 2}.milestone03 span{text-align:left}.serial03{gap:10px}.edge03{letter-spacing:0}.holder03{margin:22px 0}.serial03 b{font-size:12px}}
+@container(max-width:440px){:is(.milestone03,.step03){grid-template-columns:34px 1fr;gap:2px 12px}:is(.milestone03,.step03) i{grid-row:span 2}:is(.milestone03,.step03) span{text-align:left}.serial03{gap:10px}.edge03{letter-spacing:0}.holder03{margin:22px 0}.serial03 b{font-size:12px}}
 .folio03 .life03,.folio03 .collection03{background:#fff}
 .dark .folio03 .life03,.dark .folio03 .collection03{background:#112338;border-color:#304966;color:#e6edf7}
-.dark .folio03 h2,.dark .folio03 .milestone03 span,.dark .folio03 .title03 span{color:#e6edf7}
+.dark .folio03 h2,.dark .folio03 :is(.milestone03,.step03) span,.dark .folio03 .title03 span{color:#e6edf7}
 .folio03 .award03{color:#132f51}
 .folio03 .holder03>div,.folio03 .serial03>div{min-width:0;overflow-wrap:anywhere}
-.folio03 .milestone03 i,.folio03 .coin03 i{font-style:normal}
+.folio03 :is(.milestone03,.step03) i,.folio03 .coin03 i{font-style:normal}
 @media(max-width:600px){.folio03{grid-template-columns:minmax(0,1fr)}.folio03 .gallery03{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .life03{container-type:inline-size}
-.folio03 .milestone03{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,45%);gap:12px;line-height:1.4;padding:9px 0}
-.folio03 .milestone03 span{font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:normal;word-break:normal;text-wrap:balance}
-.folio03 .milestone03:has(+.milestone03):after{height:18px;bottom:-9px}
+.folio03 :is(.milestone03,.step03){display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,45%);gap:12px;line-height:1.4;padding:9px 0}
+.folio03 :is(.milestone03,.step03) span{font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:normal;word-break:normal;text-wrap:balance}
+.folio03 :is(.milestone03,.step03):has(+:is(.milestone03,.step03)):after{height:18px;bottom:-9px}
 @container(max-width:385px){
- .folio03 .milestone03{grid-template-columns:34px minmax(0,1fr);gap:2px 12px}
- .folio03 .milestone03 i{grid-row:span 2}
- .folio03 .milestone03 span{text-align:left}
- .folio03 .milestone03:has(+.milestone03):after{height:24px;bottom:-12px}
+ .folio03 :is(.milestone03,.step03){grid-template-columns:34px minmax(0,1fr);gap:2px 12px}
+ .folio03 :is(.milestone03,.step03) i{grid-row:span 2}
+ .folio03 :is(.milestone03,.step03) span{text-align:left}
+ .folio03 :is(.milestone03,.step03):has(+:is(.milestone03,.step03)):after{height:24px;bottom:-12px}
 }
 .dark .folio03 .duration03{background:linear-gradient(110deg,#253950,#192f48);color:#eccb8b;border-color:#d3af65}
 .dark .folio03 .duration03 b{color:#fff}
-.dark .folio03 .milestone03 span{color:#c6d6e9}
-.dark .folio03 .milestone03 i{background:#21354d;color:#a7b9ce}
+.dark .folio03 :is(.milestone03,.step03) span{color:#c6d6e9}
+.dark .folio03 :is(.milestone03,.step03) i{background:#21354d;color:#a7b9ce}
 .dark .folio03 .done03 i{background:#203e5a;color:#f7d698}
-.dark .folio03 .milestone03:after{background:#3a536e}
+.dark .folio03 :is(.milestone03,.step03):after{background:#3a536e}
 .dark .folio03 details{border-color:#344b64}
 .dark .folio03 .award03{background:linear-gradient(160deg,#1b334d,#14283f);border-color:#324961;color:#f3f7ff}
 .dark .folio03 .award03 span,.dark .folio03 .award03 small{color:#bacde2}
