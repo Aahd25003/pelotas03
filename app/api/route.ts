@@ -2,7 +2,8 @@
 import { ensureWeekly, changes, period } from "./weekly.js";
 import { validCohort, registration, unpack } from "../registration";
 import {broadcast} from "../../push.js";
-import {seal,unseal} from "./cloud.js";
+import {monthly,digest,safeOrder} from "../monthly.js";
+import {invoke,seal,unseal} from "./cloud.js";
 import {syncMeetings} from "../ritual";
 import { migrate } from "../meetings";
 import { library, assist } from "./assistant";
@@ -117,6 +118,24 @@ export async function handle(req,env,u) {
   const r = rights(d, role, mid),
     { admin, finance } = r;
   const rev = row.rev;
+  if(get&&params==="?featured")return response({featured:d.featured?.until>=today()?d.featured:null});
+  if(!get&&body.action==="monthlySummary"){
+    if(!r.triad)return fail(403);
+    if(body.rev!==rev)return fail(409,"Atualiza a lista antes de resumir.");
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(body.month))return fail(400);
+    const groups=digest(monthly(d,body.month));
+    if(!groups.length)return response({order:[]});
+    try{
+      const row=await db.prepare("SELECT sealed FROM ai_settings WHERE id=2").first();
+      if(!row)return response({offline:true});
+      const usage=await db.prepare("INSERT INTO ai_usage(day,total) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET total=total+1 RETURNING total").bind("groq-"+new Date().toISOString().slice(0,10)).first();
+      if(usage.total>100)return response({offline:true});
+      const result=await invoke(await unseal(env.AI_CONFIG_KEY,row.sealed),
+        "Resuma o fechamento ordenando as categorias por prioridade. Eventos urgentes primeiro, depois considere datas e quantidade. Devolva exclusivamente um array JSON com cada número kind recebido uma vez, sem texto.",
+        JSON.stringify({today:today(),groups}),320);
+      return response({order:safeOrder(groups,result)});
+    }catch{return response({offline:true})}
+  }
   if(params==="?notices"){
     if(!get&&!admin)return fail(403);
     if(!get&&body.rev!==rev)return fail(409,"Os membros mudaram. Atualiza a página e confere os destinatários.");
@@ -327,7 +346,7 @@ export async function handle(req,env,u) {
       !item ||
       (photo
         ? !admin && mid !== id
-        : (!finance && item.member !== mid) || item.paid !== "Pendente")
+        : item.type==="Despesa" ? !finance : item.type!=="Mensalidade" || (!finance && item.member !== mid) || item.paid !== "Pendente")
     )
       return fail(403);
     const ext = {
@@ -423,6 +442,7 @@ export async function handle(req,env,u) {
 
         profile: "Perfil",
         record: "Registro",
+        pin:"Aviso principal fixado",unpin:"Aviso principal retirado",
         meeting:"Ficha e escala da reunião",detachMeeting:"Ficha desvinculada",
         syncCall: "Chamada atualizada",
         remove: "Exclusão",

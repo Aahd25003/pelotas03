@@ -1,3 +1,4 @@
+import {makePin} from "../monthly.js";
 import {applyMeeting} from "../ritual.js";
 import {
   eligible,
@@ -79,6 +80,7 @@ export function rights(d, role, mid) {
   const p = d.settings.policies?.[office] || {};
   return {
     admin,
+    triad: admin || (director && ["Mestre Conselheiro","Primeiro Conselheiro","Segundo Conselheiro"].includes(office)),
     finance: admin || office === "Tesoureiro",
     manage: admin || director,
     call: admin || director || role === "Escrivão",
@@ -97,6 +99,7 @@ export function view(d, role, mid, r) {
   return {
     ...out,
     archives: [],
+    featured:d.featured?.until>=today()?d.featured:null,
     sessions:(d.sessions||[]).map(s=>{
       const visible=id=>d.docs.some(x=>x.id===id&&(x.level==="Todos"||(r.secretary&&x.level==="Secretaria")));
       return {...s,minutes:s.minutes&&!visible(s.minutes)?"restricted":s.minutes,bulletin:s.bulletin&&!visible(s.bulletin)?"restricted":s.bulletin}
@@ -142,7 +145,7 @@ export function view(d, role, mid, r) {
     ),
     money: out.money.map((x) => {
       const { proof, ...other } = x;
-      return r.finance || x.member === mid ? x : other;
+      return r.finance || x.member === mid ? x : r.triad&&x.type==="Despesa"?{...other,hasReceipt:!!proof}:other;
     }),
   };
 }
@@ -158,6 +161,11 @@ export function mutate(d, b, r, mid, email) {
     me = d.members.find((m) => m.id === mid);
   const ref = () => crypto.randomUUID(),
     stamp = () => new Date().toISOString();
+  if(op==="pin"||op==="unpin"){
+    check(r.admin);
+    d.featured=op==="pin"?makePin(v):null;
+    return d;
+  }
   if(op==="meeting")return applyMeeting(d,id,v,r,today());
   if(op==="detachMeeting"){
     check(r.manage&&d.sessions.some(x=>x.id===id));
