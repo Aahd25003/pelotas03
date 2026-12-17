@@ -1517,7 +1517,7 @@ export default function App() {
                       {field(
                         "status",
                         "Situação",
-                        ["Ativo", "Inativo"],
+                        ["Ativo", "Sênior", "Inativo"],
                         "Ativo",
                       )}
                     </>

@@ -1,3 +1,4 @@
+import {promote,archiveAwards} from '../trajectory.js';
 // @ts-nocheck
 import { ensureWeekly, changes, period } from "./weekly.js";
 import { validCohort, registration, unpack } from "../registration";
@@ -58,6 +59,7 @@ export async function handle(req,env,u) {
   if (!row) return fail(503, "Cadastro do Capítulo indisponível.");
   const saved = JSON.parse(row.data),
     d = init(migrate(structuredClone(saved)));
+  const promoted=promote(d);
   const link =
       d.access.find((a) => a.userId === u.userId) ||
       d.access.find((a) => !a.userId && email.endsWith("@gmail.com") && a.email.toLowerCase() === email),
@@ -93,7 +95,7 @@ export async function handle(req,env,u) {
   if (
     link &&
     role !== "Administrador" &&
-    !d.members.some((m) => m.id === mid && m.status === "Ativo")
+    !d.members.some((m) => m.id === mid && ["Ativo","Sênior"].includes(m.status))
   )
     return fail(403);
   if (!role || (!link && body.action === "apply")) {
@@ -227,6 +229,7 @@ export async function handle(req,env,u) {
     try { await ensureWeekly(db); } catch { weeklyIssue=true; }
   }
   async function commit(next, summary, archive = false) {
+    promote(next);
     const detail=changes(saved,next);
     if(detail) summary += " — " + detail;
     const json = JSON.stringify(next);
@@ -251,7 +254,8 @@ export async function handle(req,env,u) {
           .bind(rev - 30),
       );
     if (body.op === "eraseMember" && body.action === "portal") {
-      const link = saved.access.find((a) => a.member === body.id);
+      const promoted=promote(d);
+  const link = saved.access.find((a) => a.member === body.id);
       if (link)
         stmts.push(
           db
@@ -350,7 +354,7 @@ export async function handle(req,env,u) {
         : fail(404);
     }
     const billed = charge(d);
-    if (!saved.calendar271 || !saved.settings || billed) {
+    if (promoted || !saved.calendar271 || !saved.settings || billed) {
       const conflict = await commit(
         d,
         billed ? "Mensalidades automáticas" : "Atualização do portal",
@@ -494,6 +498,7 @@ export async function handle(req,env,u) {
         eraseMember: "Membro removido",
         transition: "Transição de gestão",
 
+        confirmBirth:"Secretaria · Confirmação de nascimento",
         profile: "Perfil",
         record: "Registro",
         pin:"Aviso principal fixado",unpin:"Aviso principal retirado",
@@ -583,8 +588,12 @@ export async function handle(req,env,u) {
     };
     if (admin) {
       Object.assign(next, {
-        members: data.members.map(({ mentor, ...m }) => {
+        members: data.members.map(({ mentor,level,birthDate,holdSenior,autoSenior,pastAwards,...m }) => {
           const old = d.members.find((x) => x.id === m.id);
+          if(old){
+            for(const key of ["birthDate","holdSenior","pastAwards","autoSenior"])m[key]=old[key];
+            if(old.birthDate)m.birthday=old.birthDate.slice(5);
+          }
           return old?.mentor ? { ...m, mentor: old.mentor } : m;
         }),
         access: data.access.map(({ userId, ...a }) => {
@@ -603,6 +612,9 @@ export async function handle(req,env,u) {
     }
     summary = next.term !== saved.term ? "Alteração da gestão" : "Atualização";
   }
+  for(const l of next.lists)l.term=saved.lists.find(x=>x.id===l.id)?.term||saved.term;
+  archiveAwards(saved,next);
+  promote(next);
   for (const m of next.members) {
     const old = saved.members.find((x) => x.id === m.id);
     if (old?.position !== m.position || old?.grade !== m.grade)

@@ -1,3 +1,4 @@
+import {confirmBirth,award} from '../trajectory.js';
 import {makePin} from "../monthly.js";
 import {applyMeeting} from "../ritual.js";
 import {
@@ -105,7 +106,7 @@ export function view(d, role, mid, r) {
     mid,
   );
   if (r.admin)
-    return { ...out, members: out.members.map(({ mentor, ...rest }) => rest) };
+    return { ...out, members: out.members.map(({ mentor, ...rest }) => ({...rest,level:award(d,rest.id)})) };
   return {
     ...out,
     archives: [],
@@ -134,9 +135,10 @@ export function view(d, role, mid, r) {
         elevated,
         honors,
         birthday,
-        photo,
-        bio,
+        photo, bio, birthDate, holdSenior, pastAwards
       }) => ({
+        level:award(d,id),pastAwards,
+        ...(r.secretary||mid===id?{birthDate,holdSenior}:{}),
         id,
         name,
         status,
@@ -270,6 +272,10 @@ export function mutate(d, b, r, mid, email) {
     for (const x of d.responses)
       if (x.member === id && ["sign", "reason"].includes(x.op))
         x.value = "Registro anônimo";
+  } else if(op==="confirmBirth"){
+    const target=d.members.find(m=>m.id===id);
+    check(r.secretary&&target);
+    confirmBirth(target,v);
   } else if (op === "profile") {
     const target = r.admin && id ? d.members.find((m) => m.id === id) : me;
     check(
@@ -278,6 +284,7 @@ export function mutate(d, b, r, mid, email) {
     );
     target.bio = String(v.bio || "").slice(0, 300);
     check(validBirthday(v.birthday), "Aniversário inválido. Use dia e mês.");
+    check(!target.birthDate||target.birthDate.slice(5)===v.birthday,"Peça à Secretaria para corrigir a data confirmada.");
     target.birthday = v.birthday || "";
   } else if (["rsvp", "sign", "reason"].includes(op)) {
     check(me, "Vincule a conta ao cadastro de membro.");

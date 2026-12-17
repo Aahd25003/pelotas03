@@ -1,3 +1,4 @@
+import {dailySenior} from "./app/trajectory.js";
 import {pushRoute,daily,broadcast,recipients} from "./push.js";
 import {auth,identity} from './auth.js';
 import {handle} from './app/api/route.ts';
@@ -33,7 +34,7 @@ export default {
  },
  async scheduled(_,env){
    // Always attempt both tasks, even if one service is unavailable.
-   const results=await Promise.allSettled([ensureWeekly(env.DB),daily(env)]);
+   const results=await Promise.allSettled([ensureWeekly(env.DB),daily(env),dailySenior(env.DB)]);
    for(const result of results)if(result.status==="rejected")throw result.reason;
    if((await results[1].value.json()).status==="retry")throw Error("Falha ao entregar lembretes");
  }

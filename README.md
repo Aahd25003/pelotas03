@@ -30,3 +30,11 @@ Revise especialmente a aprovação de membros, as permissões financeiras e os v
 - O primeiro acesso autenticado do mês gera as mensalidades. Os acessos seguintes incluem novos membros ativos elegíveis. A lista interna feeProcessed é renovada a cada mês para respeitar exclusões feitas pela tesouraria após o processamento. Na migração de uma base que já fechou o mês sem essa lista, confira as isenções manuais antes de ativar a cobrança. O valor inicial é R$ 10,00 a partir de fevereiro de 2027.
 - O Worker executa o backup semanal e a verificação de lembretes em cada execução agendada. Em Workers com Cron Triggers, configure um disparo a cada dez minutos, por exemplo `*/10 * * * *`. O envio ocorre entre 9h e 19h de Brasília, em lotes de até dez aparelhos. Em Pages sem Cron Trigger, mantenha um agendador externo para GET /reminders. O repositório sozinho não ativa o serviço.
 - Para testar, use Node 24, compile antes de executar npm test e configure apenas dados fictícios. As verificações locais incluem admissões tardias, pagamentos manuais, exclusões, pausa, recursos offline, agenda, notificações simuladas e documentos.
+
+## Ficha capitular e passagem para Sênior
+
+Em Perfil e carteirinha, escolha o membro e abra Secretaria · Nascimento e exceções. A Secretaria confirma a data completa ou suspende a automação individual. O titular pode consultar a previsão. A permissão Secretaria inclui a Diretoria por padrão, conforme as configurações do portal.
+
+O servidor usa a data de São Paulo ao carregar o portal e na rotina scheduled. Para execução sem visitas, configure o agendamento diário no ambiente que executa o Worker. A atualização preserva a conta, remove o cargo e mantém acessos administrativos explícitos. Corrigir uma passagem automática antecipada para data futura reativa o membro sem devolver o cargo.
+
+A frequência usa chamadas com marcação do membro até hoje, incluindo justificadas no total. Listas antigas sem gestão são atribuídas à gestão corrente na primeira gravação de listas ou transição. Revise o histórico antes da primeira troca. A maior insígnia fica salva no fechamento da gestão. A pasta dist contém a compilação pronta para o ambiente já configurado com D1 e Google.

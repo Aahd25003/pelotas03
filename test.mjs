@@ -417,3 +417,50 @@ import {workbook,reportPdf,backupReport,attendanceReport} from './app/reports.js
  assert.equal(a.tabs.length,3);
  console.log('OK: planilhas com valores numéricos e texto seguro, relatório PDF e frequência');
 }
+
+import {elapsed,confirmBirth,promote,award,archiveAwards,dailySenior} from './app/trajectory.js'
+{
+ const m={id:'x',status:'Ativo',birthday:'12-17',position:'Tesoureiro'}
+ const d={members:[m],access:[{member:'x',role:'Diretoria'}],term:'2026/2',lists:[]}
+ const now='2026-12-17'
+ assert.equal(promote(d,now),false)
+ assert.throws(()=>confirmBirth(m,{date:'2005-02-29'},now))
+ confirmBirth(m,{date:'2005-12-17',hold:'on'},now)
+ assert.equal(promote(d,now),false)
+ confirmBirth(m,{date:'2005-12-17'},now)
+ assert.equal(promote(d,'2026-12-16'),false)
+ assert.equal(promote(d,now),true)
+ assert.equal(promote(d,now),false)
+ assert.equal(m.status,'Sênior')
+ assert.equal(d.access[0].role,'Membro')
+ assert.equal(m.position,'Sem cargo')
+ confirmBirth(m,{date:'2006-12-17'},now)
+ assert.equal(m.status,'Ativo')
+ assert.equal(elapsed('2025-06-17',now),'1 ano e 6 meses')
+ d.lists=[1,1,1,0].map(x=>({date:'2026-01-01',marks:{x:x?'Presente':'Ausente'}}))
+ assert.equal(award(d,'x',now),75)
+ const next={...structuredClone(d),term:'2027/1'}
+ archiveAwards(d,next)
+ assert.equal(award(next,'x',now),0)
+ assert.equal(next.members[0].pastAwards[0].level,75)
+ const original=sqlite.prepare('SELECT * FROM chapter').get()
+ const live=JSON.parse(original.data)
+ const sample=live.members[0]
+ Object.assign(sample,{birthDate:'1990-01-01',status:'Ativo',holdSenior:false})
+ sqlite.prepare('UPDATE chapter SET data=?').run(JSON.stringify(live))
+ await dailySenior(db)
+ assert.equal(JSON.parse(sqlite.prepare('SELECT data FROM chapter').get().data).members[0].status,'Sênior')
+ console.log('OK: idade, exceção, correção, permissões, agendamento, trajetória e insígnias')
+}
+{
+ const d=JSON.parse(sqlite.prepare('SELECT data FROM chapter').get().data)
+ const mid=d.members[0].id
+ for(const role of ['Membro','Diretoria']){
+  const r={manage:role==='Diretoria',secretary:false}
+  assert.equal(meetingView(d,role,'other',r).members[0].birthDate,undefined)
+  assert.throws(()=>mutate(d,{op:'confirmBirth',id:mid,values:{date:'2000-01-01'}},r,'other'))
+ }
+ assert.equal(meetingView(d,'Membro',mid,{}).members[0].birthDate,'1990-01-01')
+ assert.equal(meetingView(d,'Escrivão','other',{secretary:true}).members[0].birthDate,'1990-01-01')
+ console.log('OK: privacidade e confirmação restrita à Secretaria')
+}

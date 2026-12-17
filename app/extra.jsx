@@ -1,3 +1,4 @@
+import {Journey} from './Journey.jsx';
 import {Exports,BinAction,Trash} from "./archive";
 import {attendanceReport,backupReport} from "./reports.js";
 import {InstallCard,PushCard} from "./mobile";
@@ -631,14 +632,6 @@ function Profiles() {
                 </header>
               </div>
               <small>Identificação interna do Capítulo · Gestão {d.term}</small>
-              {m.joined && m.joined <= today() && (
-                <p>
-                  {Math.round(
-                    (Date.parse(today()) - Date.parse(m.joined)) / 86400000,
-                  ).toLocaleString("pt-BR")}{" "}
-                  dias desde a iniciação
-                </p>
-              )}
               {(mid === id || r.call) &&
                 marks({ lists: d.lists.filter((l) => l.date <= today()) }, id)
                   .length > 0 && (
@@ -674,13 +667,8 @@ function Profiles() {
               )}
             </div>
             <div>
-              <h2>Trajetória</h2>
+              <Journey m={m} term={d.term} edit={r.secretary} run={run}/>
               <p>{m.bio}</p>
-              <p>
-                Iniciação · {when(m.joined)}
-                <br />
-                Elevação · {when(m.elevated)}
-              </p>
               {d.history
                 .filter((h) => h.member === id)
                 .map((h) => (
