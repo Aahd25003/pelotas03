@@ -51,6 +51,7 @@ async function pushApi(action,endpoint,keys){
   if(res.status===429&&action==='test')throw Error('Espera um minuto antes de repetir o teste.');
   const data=await res.json().catch(()=>({}));
   if(!res.ok){
+    if(data.code==='endpoint')throw Error('Serviço de avisos incompatível com este navegador. Tenta pelo Chrome atualizado. ('+action+' · endpoint)');
     const label={401:'Entra de novo com tua conta.',403:'Confere se tua conta está vinculada a um membro ativo.',400:'Inscrição inválida. Tenta ativar novamente.',429:'Limite de aparelhos atingido.',502:'O serviço de notificações não aceitou o teste.',503:'O servidor de avisos está indisponível.'};
     const expired=[404,410].includes(data.provider);
     const error=Error((expired?'Inscrição vencida. Toca em Ativar avisos novamente.':label[res.status]||'Falha no servidor.')+' ('+action+' · '+res.status+' · '+(data.code||data.provider||'portal')+')');
@@ -94,19 +95,29 @@ export function PushCard({dismiss}){
   useEffect(()=>{if(can&&!dismiss)navigator.serviceWorker.ready.then(r=>r.pushManager.getSubscription()).then(async s=>{
     if(s)A((await pushApi('status',s.endpoint)).active)
   }).catch(()=>M('Não foi possível verificar os avisos.'))},[]);
+  function deviceKeys(sub){
+    const encode=name=>{
+      const value=sub.getKey?.(name);
+      if(!value)return sub.toJSON?.()?.keys?.[name];
+      return btoa(String.fromCharCode(...new Uint8Array(value))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+    };
+    const auth=encode('auth'),p256dh=encode('p256dh');
+    if(!auth||!p256dh)throw Error('O navegador não forneceu as chaves dos avisos. Atualiza o navegador e tenta novamente.');
+    return {auth,p256dh}
+  }
   async function test(){
     B(true);M('');
     try{
       const sub=await (await navigator.serviceWorker.ready).pushManager.getSubscription();
       if(!sub||Notification.permission!=='granted'){A(false);throw Error('Verifica a permissão do aparelho e ativa os avisos novamente.')}
-      await pushApi('test',sub.endpoint);
+      try{await pushApi('test',sub.endpoint)}catch(e){if(e.expired)await sub.unsubscribe().catch(()=>{});throw e}
       M('Teste aceito pelo serviço. Se não apareceu, confere as notificações do aparelho e o modo Não Perturbe.');
     }catch(e){if(e.expired)A(false);M(e.message)}finally{B(false)}
   }
   async function toggle(){
     B(true);M('');
     try{
-      if(!active&&await Notification.requestPermission()!=='granted')throw Error('Permite as notificações nas configurações do navegador ou do aparelho.');
+      if(!active&&Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted')throw Error('Permite as notificações nas configurações do navegador ou do aparelho.');
       const reg=await navigator.serviceWorker.getRegistration();
       if(!reg?.active)throw Error('Reabre o aplicativo conectado à internet.');
       let sub=await reg.pushManager.getSubscription();
@@ -120,13 +131,19 @@ export function PushCard({dismiss}){
       if(current&&(current.byteLength!==raw.length||new Uint8Array(current).some((b,i)=>raw[i]!==b))){
         await sub.unsubscribe();sub=null
       }
-      if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw});
       let result;
-      try{result=await pushApi('add',sub.endpoint,sub.toJSON().keys)}
-      catch(e){if(e.expired)await sub.unsubscribe();throw e}
+      for(let attempt=0;attempt<2;attempt++){
+        if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw});
+        try{result=await pushApi('add',sub.endpoint,deviceKeys(sub));break}
+        catch(e){
+          if(!e.expired)throw e;
+          await sub.unsubscribe();sub=null;
+          if(attempt)throw e
+        }
+      }
       A(true);
       M(result.existing?'Este aparelho já estava inscrito.':result.provider>=200&&result.provider<300?'Teste aceito pelo serviço de notificações.':'Aparelho registrado. O teste falhou ('+(result.provider||'conexão')+'). Repete o teste em Configurações → Avisos no aparelho.');
-    }catch(e){M(e.name==='Error'?e.message:'Confira a permissão de notificações e tente novamente.')}finally{B(false)}
+    }catch(e){M(e.name==='Error'?e.message:e.name==='NotAllowedError'?'Libera as notificações do portal no navegador e nos ajustes do aparelho.':'Falha ao ativar os avisos. Confere a conexão e tenta novamente. ('+e.name+')')}finally{B(false)}
   }
   return <section className={dismiss?'install03':undefined} style={dismiss?{margin:0}:undefined}>
     <h2>{dismiss?(active?'Aparelho registrado':'Quer receber avisos do Capítulo?'):'Avisos no aparelho'}</h2>
