@@ -1,6 +1,6 @@
 // Only static files belonging to this release. Never cache API, auth or member data.
 const version='pelotas03-__RELEASE__';
-const shell=['/','/portal.js','/portal.css','/icon-192.png','/icon-512.png','/brasao.svg','/manrope.woff2','/portal.webmanifest','/favicon.svg'];
+const shell=['/','/portal.js','/portal.css','/icon-192.png','/icon-512.png','/brasao.svg','/palacio.svg','/logo.jpeg','/manrope.woff2','/portal.webmanifest','/favicon.svg'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
   const cache=await caches.open(version);
   await cache.addAll(shell.map(path=>new Request(path,{cache:'reload'})));
