@@ -18,9 +18,14 @@ self.addEventListener('fetch',e=>{
     return (await cache.match(u.pathname))||fetch(e.request);
   })());
 });
-self.addEventListener('push',e=>e.waitUntil(self.registration.showNotification('Capítulo Pelotas nº 03',{
-  body:'Há lembretes para ti. Abre o portal para consultar.',icon:'/icon-192.png',tag:'pelotas03-diario'
-})));
+self.addEventListener('push',e=>{
+  let m;
+  try{m=e.data?.json()}catch{}
+  const custom=typeof m?.title==='string'&&typeof m?.text==='string'&&typeof m?.id==='string';
+  e.waitUntil(self.registration.showNotification(custom?m.title:'Capítulo Pelotas nº 03',{
+    body:custom?m.text:'Há lembretes para ti. Abre o portal para consultar.',icon:'/icon-192.png',tag:custom?'notice-'+m.id:'pelotas03-diario'
+  }));
+});
 self.addEventListener('notificationclick',e=>{
   e.notification.close();
   e.waitUntil((async()=>{
