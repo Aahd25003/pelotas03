@@ -1,3 +1,4 @@
+import {Exports} from "./archive";
 "use client";
 import {Featured,PinEditor,Monthly,MyFees} from "./overview";
 import {Notices} from "./notices";
@@ -738,6 +739,7 @@ export default function App() {
   return (
     <Portal.Provider
       value={{
+        load,
         r,
         state,
         d,
@@ -1304,15 +1306,7 @@ export default function App() {
                 O período identifica o painel. Alterá-lo preserva os dados e os
                 acessos.
               </p>
-              <a
-                download="capitulo-03.json"
-                href={
-                  "data:application/json;charset=utf-8," +
-                  encodeURIComponent(JSON.stringify(d))
-                }
-              >
-                <Download /> Exportar cópia dos dados
-              </a>
+              <Exports data={d} name="capitulo-03" label="Dados atuais"/>
             </section>
             <section>
               <h2>Permissões de acesso</h2>

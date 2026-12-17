@@ -1,3 +1,5 @@
+import {Exports,BinAction,Trash} from "./archive";
+import {attendanceReport,backupReport} from "./reports.js";
 import {InstallCard,PushCard} from "./mobile";
 import {compose,kinds,wordFile,numberLine,foot} from "./documents.js";
 import { Exit } from "./entry";
@@ -54,18 +56,6 @@ const use = () => useContext(Portal),
   asset = (id) => "/api?file=" + encodeURIComponent(id);
 const stamp = (s) =>
   new Date(s).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
-const file = (name, x) => (
-  <a
-    download={name + ".json"}
-    href={
-      "data:application/json;charset=utf-8," +
-      encodeURIComponent(JSON.stringify(x, null, 2))
-    }
-  >
-    <Download />
-    Baixar cópia
-  </a>
-);
 export async function api(body) {
   const form = body instanceof FormData;
   const r = await fetch("/api", {
@@ -406,7 +396,7 @@ export function Papers() {
       <section className="sheet">
         <header>
           <button onClick={() => setPaper(null)}>Fechar</button>
-          {paper[2]&&<button onClick={downloadWord}><Download/>Word</button>}
+          <button onClick={downloadWord}><Download/>Word</button>
           <button className="primary" onClick={() => window.print()}>
             <Printer />
             Imprimir / Salvar PDF
@@ -962,7 +952,7 @@ export function Stats() {
   }
   return <section className="freq03">
     <header><h2>{r.call?"Análise de frequência":"Minha frequência"}</h2>
-      {!!s.total && <button onClick={download}><Download/>Exportar CSV</button>}
+      {!!s.total && <><Exports technical={false} name={"frequencia-"+end} label="Frequência" report={attendanceReport(a,(f.recent?series[0].key:"Início")+" até "+end)}/><button onClick={download}><Download/>CSV</button></>}
     </header>
     <div className="freqFilters">
       <label>Até o mês<input type="month" max={now} min="1900-01" value={end}
@@ -1111,9 +1101,10 @@ export function Finance() {
         <Action
           onClick={() => setPaper(["Balanço mensal", report(d, month, true)])}
         >
-          Gerar relatório em PDF
+          Prévia para impressão
         </Action>
       </div>
+      {r.finance&&month&&<Exports technical={false} label="Financeiro" name={"financeiro-"+month} report={backupReport(d,when(month),month)}/>}
       {d.events.filter(e=>e.date.startsWith(month)&&e.status==="Realizado"&&!d.sessions?.find(s=>s.id===e.id)?.minutes).map(e=><p key={e.id}><b>Ata pendente</b> · {when(e.date)} · {e.name}</p>)}
       <CashGraph d={d} month={month} />
       {["Caixa", "Fundo patrimonial"].map((f) => (
@@ -1631,9 +1622,15 @@ export function JoinQueue() {
   );
 }
 export function AdminExtra() {
-  const { d, run, state } = use();
+  const { d, run, state,load } = use();
+  useEffect(()=>{
+    const update=e=>{if(e.detail.kind==='version')load().catch(()=>alert("Atualize a página para consultar as versões."))};
+    window.addEventListener('trash03',update);
+    return ()=>window.removeEventListener('trash03',update);
+  },[load]);
   return (
     <>
+      <Trash/>
       <JoinQueue />
       <section>
         <h2>Transição de gestão</h2>
@@ -1664,13 +1661,9 @@ export function AdminExtra() {
           </form>
         </details>
         {d.archives.map((x) => (
-          <a
-            key={x.rev}
-            download={"gestao-" + x.rev + ".json"}
-            href={"/api?backup=" + x.rev}
-          >
-            Gestão {x.term} · baixar arquivo
-          </a>
+          <div className="row" key={x.rev}><b className="grow">Gestão {x.term}</b>
+            <Exports url={"/api?backup="+x.rev} name={"gestao-"+x.rev} label={"Gestão "+x.term}/>
+          </div>
         ))}
       </section>
       <AuditPanel key={state.rev} state={state} data={d}/>
@@ -1682,6 +1675,7 @@ function AuditPanel({state,data}) {
     [day,setDay]=useState(""), [limit,setLimit]=useState(10),
     [more,setMore]=useState(logs.length===150), [busy,setBusy]=useState(false),[error,setError]=useState("");
   const weeks=state.weekly||[];
+  useEffect(()=>{setLogs(state.logs||[]);setMore(state.logs?.length===150)},[state.logs]);
   const local=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo"});
   const filtered=logs.filter(l=>(!day||local.format(new Date(l.at))===day)&&norm([l.actor,l.summary,"v"+(l.rev+1)].join(" ")).includes(norm(query)));
   async function older(){
@@ -1696,13 +1690,13 @@ function AuditPanel({state,data}) {
   }
   return <>
     <section className="audit03">
-      <header><h2>Backup semanal</h2>{file("pelotas03-atual",data)}</header>
-      <p>Domingos às 3h, horário de Pelotas. As 12 últimas cópias ficam no servidor do portal.</p>
+      <header><h2>Backup semanal</h2><Exports data={data} label="Dados atuais" name="pelotas03-atual"/></header>
+      <p>Use o PDF para leitura, o Excel para filtrar os dados e o JSON para guardar a cópia técnica. O período semanal começa aos domingos às 3h, no horário de Pelotas. As 12 últimas cópias ficam no servidor do portal.</p>
       {state.weeklyIssue&&<p role="alert">Falha ao verificar a cópia desta semana. Baixe uma cópia atual por segurança.</p>}
       {!weeks.length&&<p>Nenhuma cópia semanal disponível.</p>}
       {weeks.map((w,i)=><div key={w.week} className="row">
-        <div className="grow"><b>{i===0?"Última cópia · ":""}{stamp(w.at)}</b><small>Versão {w.rev} · JSON</small></div>
-        <a href={"/api?weekly="+w.week} download={"pelotas03-"+w.week+".json"} aria-label={"Baixar cópia de "+stamp(w.at)}><Download/> Baixar</a>
+        <div className="grow"><b>{i===0?"Última cópia · ":""}{stamp(w.at)}</b><small>Versão {w.rev}</small></div>
+        <Exports url={"/api?weekly="+w.week} name={"pelotas03-"+w.week} label={stamp(w.at)+" · v"+w.rev}/>
       </div>)}
       <details><summary>O que está incluído?</summary><p>Membros, vínculos de acesso, calendário, chamadas, financeiro, documentos internos e configurações do Capítulo. Fotos e comprovantes são referências aos arquivos originais. Solicitações pendentes, histórico de auditoria, biblioteca da IA e chaves ficam fora da cópia. A exclusão de membros também anonimiza as fichas nas cópias internas.</p><p>Guarde os arquivos em local privado. Baixar uma versão não altera o portal.</p></details>
     </section>
@@ -1716,7 +1710,8 @@ function AuditPanel({state,data}) {
       <small>{filtered.length} de {logs.length} registros carregados</small>
       {filtered.slice(0,limit).map(l=><div className="row" key={l.rev}>
         <div className="grow"><b>{l.summary}</b><small>{stamp(l.at)} · v{l.rev+1}</small><small>{l.actor}</small></div>
-        {!!l.available&&<a download={"pelotas03-v"+l.rev+".json"} href={"/api?backup="+l.rev}><Download/> Antes · v{l.rev}</a>}
+        {!!l.available&&<div><small>Antes · v{l.rev}</small><Exports url={"/api?backup="+l.rev} name={"pelotas03-v"+l.rev} label={"Antes da alteração · v"+l.rev}/></div>}
+        <BinAction kind="version" id={l.rev}/>
       </div>)}
       {!filtered.length&&<p className="empty">Nenhuma alteração encontrada nos registros carregados.</p>}
       {error&&<p role="alert">{error}</p>}

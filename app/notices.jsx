@@ -1,3 +1,4 @@
+import {BinAction} from "./archive";
 import {useState,useEffect,useRef} from 'react';
 import {Bell,Send} from 'lucide-react';
 function summary(s){
@@ -18,9 +19,11 @@ export function Notices({state,history=false}){
  }
  useEffect(()=>{
    load();
+   const refresh=e=>{if(e.detail.kind==='notice')load()};
+   window.addEventListener('trash03',refresh);
    const reload=e=>{if(e.data==='alerts03')load()};
    navigator.serviceWorker?.addEventListener('message',reload);
-   return()=>navigator.serviceWorker?.removeEventListener('message',reload)
+   return()=>{window.removeEventListener('trash03',refresh);navigator.serviceWorker?.removeEventListener('message',reload)}
  },[history]);
  async function send(){
    if(lock.current)return;
@@ -34,7 +37,7 @@ export function Notices({state,history=false}){
    finally{lock.current=false;B(false)}
  }
  const input=k=>({value:draft[k],onChange:e=>D({...draft,[k]:e.target.value})});
- const cards=items.map(x=><div key={x.id} className="record" style={{overflowWrap:'anywhere'}}><small>{new Date(x.created).toLocaleString('pt-BR')}{history?' · '+label(x.target):''}</small><b>{x.title}</b><p style={{whiteSpace:'pre-wrap'}}>{x.text}</p>{history&&<small>{summary(x.result)}</small>}</div>);
+ const cards=items.map(x=><div key={x.id} className="record" style={{overflowWrap:'anywhere'}}><small>{new Date(x.created).toLocaleString('pt-BR')}{history?' · '+label(x.target):''}</small><b>{x.title}</b><p style={{whiteSpace:'pre-wrap'}}>{x.text}</p>{history&&<small>{summary(x.result)}</small>}{state.role==="Administrador"&&<BinAction kind="notice" id={x.id}/>}</div>);
  if(!history&&!items.length&&!msg)return null;
  return <section><header><h2>{history?'Notificações personalizadas':'Avisos da administração'}</h2>
  {history&&!draft&&<button className="primary" onClick={()=>{M('');D({id:crypto.randomUUID(),title:'',text:'',target:'',visible:false})}}><Bell/>Nova notificação</button>}</header>
@@ -50,6 +53,6 @@ export function Notices({state,history=false}){
  <p>O envio é imediato. Só aparelhos com avisos ativados recebem a notificação. Todos os destinatários podem ler pelo sininho.</p>
  <div className="actions"><button disabled={busy} onClick={()=>R(false)}>Editar</button><button disabled={busy} className="primary" onClick={send}><Send/>{busy?'Enviando…':draft.target==='all'?'Confirmar envio a todos':'Confirmar envio individual'}</button></div></div>)}
  {msg&&<p role="status">{msg}</p>}
- {history&&<details><summary>Histórico de envios ({items.length})</summary><p>Até 30 avisos recentes. Envio aceito pelo serviço não confirma leitura.</p>{cards}</details>}
+ {history&&<details><summary>Histórico de envios ({items.length})</summary><p>Envio aceito pelo serviço não confirma leitura.</p>{cards}</details>}
  {!history&&cards}</section>
 }

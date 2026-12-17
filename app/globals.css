@@ -3537,3 +3537,28 @@ body :is(button,a,summary):focus-visible {outline:3px solid #c18c32;outline-offs
   .screen03.view5 .row b {overflow-wrap:anywhere}
   .screen03 {padding-bottom:calc(90px + env(safe-area-inset-bottom))}
 }
+
+.export03 {display:flex;align-items:center;flex-wrap:wrap;gap:6px;max-width:100%}
+.export03 button,.dark .export03 button {background:var(--wash);color:var(--tint);border:1px solid var(--line);padding:9px 12px;border-radius:10px;min-height:40px}
+.export03 button:first-child,.dark .export03 button:first-child {background:#153655;color:white;border-color:#355879}
+.export03 button:hover,.dark .export03 button:hover {border-color:#c89f56}
+.export03 button svg {width:16px;height:16px}
+button.discard03,.dark button.discard03 {background:transparent;color:#9d3541;font-size:13px;min-height:42px}
+.dark button.discard03 {color:#ffb0b5}
+button.discard03:hover {background:#cf667919}
+.screen03 .audit03 .row {flex-wrap:wrap;gap:12px}
+.screen03 .audit03 .row .grow {flex:1 1 225px}
+.audit03 summary {font-weight:750;cursor:pointer;padding:8px 0}
+.sheet>header {flex-wrap:wrap}
+.sheet .letter {border-top:5px solid #142f50;border-bottom:2px solid #be9859;padding:clamp(18px,6vw,58px);font:12pt/1.65 Georgia,serif}
+.sheet .letter>small {font:700 10pt/1.6 Arial,sans-serif;color:#805a20;letter-spacing:.14em;margin-top:12px}
+.sheet .letter>h2 {font:normal 20pt/1.35 Georgia,serif}
+.sheet .letter>h1 {font:700 17pt/1.32 Georgia,serif;margin:24px 0}
+@media print {
+ @page {size:A4;margin:18mm 19mm}
+ body:has(.sheet),body:has(.sheet) #root {overflow:visible!important;height:auto!important}
+ .sheet .letter {padding:7mm 0;border-top-width:3pt;border-radius:0}
+ .sheet .letter>h2,.sheet .letter>img,.sheet .letter>small {break-after:avoid}
+ .sheet .letter>div {orphans:3;widows:3;overflow-wrap:anywhere}
+ .sheet .letter>div:last-child:not(:first-of-type) {break-inside:auto}
+}
