@@ -104,6 +104,20 @@ import vm from 'node:vm';
    globalThis.fetch=async()=>new Response(null,{status:410});
    assert.equal((await push('test',apple)).status,502);
    assert.equal((await (await push('status',apple)).json()).active,false);
+   for(const bad of ['https://notify.windows.com.example.org/w/x','http://wns2-db5p.notify.windows.com/w/x','https://wns.notify.windows.com:8000/w','https://fake-notify.windows.com/w'])assert.equal(allowedEndpoint(bad),false);
+   for(const ep of ['https://wns2-db5p.notify.windows.com/w/?token=test','https://wns2-bl2p.notify.windows.com/w/?token=test','https://fcm.googleapis.com/wp/android','https://fcm.googleapis.com/fcm/send/desktop','https://updates.push.services.mozilla.com/wpush/v2/desktop']){
+     const padded={auth:keys.auth+'==',p256dh:keys.p256dh+'='};
+     const enroll=()=>worker.fetch(req('/push',session,{action:'add',endpoint:ep,keys:padded}),env);
+     globalThis.fetch=async()=>new Response(null,{status:410});
+     assert.equal((await enroll()).status,502);
+     assert.equal((await (await push('status',ep)).json()).active,false);
+     globalThis.fetch=async()=>{throw Error('offline')};
+     assert.deepEqual(await (await enroll()).json(),{active:true,provider:0});
+     globalThis.fetch=async(url,opt)=>{assert.equal(url,ep);assert.equal(opt.body.length,105);return new Response(null,{status:201})};
+     assert.equal((await push('test',ep)).status,200);
+     assert.equal((await push('remove',ep)).status,200);
+   }
+   console.log('OK: WNS, FCM e Firefox simulados, falha de rede, expiração e teste');
  }finally{globalThis.fetch=oldFetch}
  const d={events:[],members:[],money:[{type:'Mensalidade',paid:'Pendente',month:'2027-02',member:'a'}]};
  assert.ok(due(d,'a','2027-02-05'));assert.ok(!due(d,'b','2027-02-05'));

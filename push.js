@@ -24,7 +24,7 @@ export function allowedEndpoint(s){
  try{
    const u=new URL(s);
    return typeof s==='string'&&s.length<3000&&u.protocol==='https:'&&!u.port&&!u.username&&!u.password&&!u.hash&&
-   ['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com','push.services.mozilla.com','wns2-bl2p.notify.windows.com'].includes(u.hostname)&&u.pathname.length>1;
+   (/^[a-z0-9-]+\.notify\.windows\.com$/.test(u.hostname)||['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com','push.services.mozilla.com'].includes(u.hostname))&&u.pathname.length>1;
  }catch{return false}
 }
 // RFC 8291: one short, non-sensitive, encrypted Web Push record.
@@ -74,12 +74,13 @@ export async function pushRoute(req,env){
  const link=d.access.find(x=>x.userId===u.userId)||d.access.find(x=>!x.userId&&u.email.endsWith('@gmail.com')&&x.email.toLowerCase()===u.email);
  if(!link||!d.members.some(m=>m.id===link.member&&m.status==='Ativo'))return reply({},403);
  const {action,endpoint,keys:provided}=await req.json();
- const client=provided?{p256dh:provided.p256dh,auth:provided.auth}:null;
+ const normalize=value=>typeof value==='string'?value.replace(/={1,2}$/,'').replaceAll('+','-').replaceAll('/','_'):'';
+ const client=provided?{p256dh:normalize(provided.p256dh),auth:normalize(provided.auth)}:null;
  if(client&&(!/^[A-Za-z0-9_-]{87}$/.test(client.p256dh)||!/^[A-Za-z0-9_-]{22}$/.test(client.auth)))return reply({},400);
  if(!secret||secret.length!==64)return reply({code:'config'},503);
  await setup(db);
  if(action==='key')return reply({key:(await credentials(env)).key});
- if(!allowedEndpoint(endpoint))return reply({},400);
+ if(!allowedEndpoint(endpoint))return reply({code:'endpoint'},400);
  const id=await deviceId(endpoint);
  const prior=await db.prepare('SELECT member,checked,sealed FROM p03_devices WHERE id=?').bind(id).first();
  if(action==='status')return reply({active:prior?.member===link.member});
