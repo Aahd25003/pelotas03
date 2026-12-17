@@ -136,6 +136,35 @@ export async function handle(req,env,u) {
       return response({order:safeOrder(groups,result)});
     }catch{return response({offline:true})}
   }
+  // Separate tombstones keep the original encrypted notice and version intact.
+  if((admin && (get || params==="?trash")) || params==="?notices"){
+    await db.prepare("CREATE TABLE IF NOT EXISTS p03_trash(kind TEXT NOT NULL,item TEXT NOT NULL,removed TEXT NOT NULL,PRIMARY KEY(kind,item))").run();
+  }
+  if(params==="?trash"){
+    if(!admin)return fail(403);
+    if(get){
+      const {results}=await db.prepare("SELECT t.kind,t.item,t.removed,r.summary,r.at,r.snapshot IS NOT NULL AS available FROM p03_trash t LEFT JOIN revisions r ON t.kind='version' AND r.rev=CAST(t.item AS INTEGER) ORDER BY t.removed DESC").all();
+      if(results.some(x=>x.kind==="notice")){
+        const rows=await db.prepare("SELECT n.id,n.content,n.created FROM p03_notices n JOIN p03_trash t ON t.kind='notice' AND t.item=n.id").all();
+        const notices=new Map(rows.results.map(n=>[n.id,n]));
+        for(const x of results.filter(x=>x.kind==="notice")){
+          const n=notices.get(x.item);
+          x.at=n?.created;
+          try{x.summary=(await unseal(env.AI_CONFIG_KEY,n.content)).title}catch{x.summary="Notificação indisponível"}
+        }
+      }
+      return response(results);
+    }
+    const {kind,item,action}=body;
+    if(!["version","notice"].includes(kind)||typeof item!=="string"||!item||item.length>100||
+      (kind==="version"&&!/^(0|[1-9][0-9]*)$/.test(item))||!["move","restore"].includes(action))return fail(400);
+    if(kind==="notice")await db.prepare("CREATE TABLE IF NOT EXISTS p03_notices(id TEXT PRIMARY KEY,created TEXT,issuer TEXT,audience TEXT,content TEXT,result TEXT)").run();
+    const source=kind==="version"?"SELECT 1 FROM revisions WHERE rev=?":"SELECT 1 FROM p03_notices WHERE id=?";
+    const result=action==="move"?
+      await db.prepare("INSERT OR IGNORE INTO p03_trash(kind,item,removed) SELECT ?,?,? WHERE EXISTS("+source+")").bind(kind,item,new Date().toISOString(),item).run():
+      await db.prepare("DELETE FROM p03_trash WHERE kind=? AND item=?").bind(kind,item).run();
+    return result.meta.changes?response({ok:true}):fail(409,"Registro ausente ou já alterado. Atualize a página.");
+  }
   if(params==="?notices"){
     if(!get&&!admin)return fail(403);
     if(!get&&body.rev!==rev)return fail(409,"Os membros mudaram. Atualiza a página e confere os destinatários.");
@@ -145,7 +174,7 @@ export async function handle(req,env,u) {
     if(get){
       const history=admin&&req.headers.get("x-history")==="1";
       if(!history&&!link)return response([]);
-      const rows=await db.prepare("SELECT * FROM p03_notices WHERE ?=1 OR EXISTS(SELECT 1 FROM json_each(audience) WHERE value=?) ORDER BY created DESC LIMIT 30").bind(history?1:0,link?.id||"").all();
+      const rows=await db.prepare("SELECT * FROM p03_notices WHERE NOT EXISTS(SELECT 1 FROM p03_trash WHERE kind='notice' AND item=p03_notices.id) AND (?=1 OR EXISTS(SELECT 1 FROM json_each(audience) WHERE value=?)) ORDER BY created DESC LIMIT "+(history?"-1":"30")).bind(history?1:0,link?.id||"").all();
       const items=[];
       for(const row of rows.results){
         try{
@@ -288,12 +317,12 @@ export async function handle(req,env,u) {
       if(!admin)return fail(403);
       const cursor=Number(url.searchParams.get("history"));
       if(!Number.isSafeInteger(cursor)||cursor<0)return fail(400);
-      return response((await db.prepare("SELECT rev,actor,at,summary,snapshot IS NOT NULL AS available FROM revisions WHERE rev<? ORDER BY rev DESC LIMIT 150").bind(cursor).all()).results);
+      return response((await db.prepare("SELECT rev,actor,at,summary,snapshot IS NOT NULL AS available FROM revisions WHERE NOT EXISTS(SELECT 1 FROM p03_trash WHERE kind='version' AND item=CAST(revisions.rev AS TEXT)) AND rev<? ORDER BY rev DESC LIMIT 150").bind(cursor).all()).results);
     }
     if (backup !== null) {
       if (!admin) return fail(403);
       const record = await db
-        .prepare("SELECT snapshot FROM revisions WHERE rev=?")
+        .prepare("SELECT snapshot FROM revisions WHERE rev=? AND NOT EXISTS(SELECT 1 FROM p03_trash WHERE kind='version' AND item=CAST(revisions.rev AS TEXT))")
         .bind(Number(backup))
         .first();
       return record?.snapshot
@@ -309,11 +338,15 @@ export async function handle(req,env,u) {
       if (conflict) return conflict;
       row.rev++;
     }
+    if(admin && d.archives?.length){
+      const removed=new Set((await db.prepare("SELECT item FROM p03_trash WHERE kind='version'").all()).results.map(x=>x.item));
+      d.archives=d.archives.filter(a=>!removed.has(String(a.rev)));
+    }
     const logs = admin
       ? (
           await db
             .prepare(
-              "SELECT rev,actor,at,summary,snapshot IS NOT NULL AS available FROM revisions ORDER BY rev DESC LIMIT 150",
+              "SELECT rev,actor,at,summary,snapshot IS NOT NULL AS available FROM revisions WHERE NOT EXISTS(SELECT 1 FROM p03_trash WHERE kind='version' AND item=CAST(revisions.rev AS TEXT)) ORDER BY rev DESC LIMIT 150",
             )
             .all()
         ).results
