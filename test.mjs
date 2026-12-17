@@ -45,7 +45,10 @@ const session=r.headers.getSetCookie()[0].split(';')[0];
 const api=async(body,s=session)=>worker.fetch(req('/api',s,body),env);
 assert.equal((await api(undefined,'')).status,401);
 assert.equal((await (await api()).json()).registration,true);
-const form=await api({action:'apply',name:'Teste Local',code:'123',birthday:'12-05',grade:'Iniciático',cohort:'2026/2',role:'Administrador'});
+const signup={action:'apply',name:'Teste Local',code:'123',birthDate:'2010-12-05',joined:'2026-07-01',grade:'Iniciático',cohort:'2026/2',role:'Administrador'};
+for(const invalid of [{birthDate:''},{joined:''},{birthDate:'2009-02-29'},{joined:'2010-01-01'},{joined:'2099-12-31'}])
+ assert.equal((await api({...signup,...invalid})).status,400);
+const form=await api(signup);
 assert.equal(form.status,200);
 const sent=await form.json();
 sqlite.exec("UPDATE sessions SET email='admin@example.com',uid='google:admin'");
@@ -76,7 +79,7 @@ assert.equal(admin.role,'Administrador');assert.equal(admin.requests.length,1);
 }
 assert.equal((await api({action:'portal',op:'grant',rev:admin.rev,values:{email:sent.email,requestId:sent.requestId,member:'new'}})).status,200);
 sqlite.exec("UPDATE sessions SET email='teste@gmail.com',uid='google:123'");
-const member=await (await api()).json();assert.equal(member.role,'Membro');assert.equal(member.data.members[0].position,'Sem cargo');
+const member=await (await api()).json();assert.equal(member.data.members[0].birthDate,signup.birthDate);assert.equal(member.role,'Membro');assert.equal(member.data.members[0].position,'Sem cargo');
 import {allowedEndpoint,daily,due,broadcast,recipients} from './push.js';
 import vm from 'node:vm';
 {

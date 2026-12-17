@@ -31,7 +31,7 @@ export function registration(body) {
     grade = field("grade", 30),
     picture = field("picture", 100000),
     joined = field("joined", 10),
-    birthday = field("birthday", 5);
+    birthDate = field("birthDate", 10);
   if (!/^\S+\s+.+/u.test(fullname)) throw Error("Informe nome e sobrenome.");
   if (!/^[\p{L}\d.-]+$/u.test(code) || !/[\p{L}\d]/u.test(code))
     throw Error("Confira o ID DeMolay.");
@@ -42,10 +42,11 @@ export function registration(body) {
     /^\d{4}-\d\d-\d\d$/.test(s) &&
     Number.isFinite(Date.parse(s)) &&
     new Date(s).toISOString().startsWith(s);
-  if (joined && (!valid(joined) || joined > today()))
-    throw Error("Confira a data de iniciação.");
-  if (!validBirthday(birthday))
-    throw Error("Aniversário inválido. Use dia/mês, como 25/04.");
+  if (!valid(birthDate) || birthDate < "1900-01-01" || birthDate >= today())
+    throw Error("Informe a data completa de nascimento.");
+  if (!valid(joined) || joined > today() || joined <= birthDate)
+    throw Error("Informe a iniciação após o nascimento e até hoje.");
+  const birthday = birthDate.slice(5);
   if (picture) {
     if (!/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+=*$/.test(picture))
       throw Error("Foto inválida.");
@@ -58,7 +59,7 @@ export function registration(body) {
     if (raw.length < 100 || !raw.endsWith("\xff\xd9"))
       throw Error("Foto inválida.");
   }
-  return { fullname, code, cohort, grade, picture, joined, birthday };
+  return { fullname, code, cohort, grade, picture, joined, birthDate, birthday };
 }
 export function unpack({ email, fullname, code, details }) {
   return {

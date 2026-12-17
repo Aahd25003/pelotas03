@@ -1,4 +1,4 @@
-import {Journey} from './Journey.jsx';
+import {Journey,Pass03} from './Journey.jsx';
 import {Exports,BinAction,Trash} from "./archive";
 import {attendanceReport,backupReport} from "./reports.js";
 import {InstallCard,PushCard} from "./mobile";
@@ -110,7 +110,7 @@ export function Apply({
 }) {
   const [saved, save] = useState(pending),
     [picture, pic] = useState(pending?.picture || ""),
-    [editing, edit] = useState(!pending),
+    [editing, edit] = useState(!pending?.birthDate || !pending?.joined),
     [msg, M] = useState(""),
     [busy, setBusy] = useState(false);
   return (
@@ -141,7 +141,7 @@ export function Apply({
               e.preventDefault();
               if (preview || busy) return;
               const v = values(e);
-              v.birthday = v.birthday.trim().split("/").reverse().join("-");
+
               try {
                 v.picture = picture;
                 registration(v);
@@ -205,25 +205,16 @@ export function Apply({
                   title="Ano e semestre, como 2026/2"
                 />
               </label>
-              <label>
-                Aniversário (dia/mês)
-                <input
-                  required
-                  name="birthday"
-                  placeholder="DD/MM"
-                  inputMode="numeric"
-                  maxLength={5}
-                  onInput={(e) => {
-                    const n = e.target.value.replace(/\D/g, "").slice(0, 4);
-                    e.target.value =
-                      n.length > 2 ? n.slice(0, 2) + "/" + n.slice(2) : n;
-                  }}
-                  defaultValue={saved?.birthday?.split("-").reverse().join("/")}
-                />
+              <label>Data de nascimento
+                <input required type="date" name="birthDate" min="1900-01-01" max={today()} defaultValue={saved?.birthDate}/>
+                <small>O ano fica restrito a você e à equipe autorizada.</small>
+              </label>
+              <label>Data de iniciação
+                <input required type="date" name="joined" max={today()} defaultValue={saved?.joined}/>
               </label>
             </fieldset>
             <fieldset>
-              <legend>Dados opcionais</legend>
+              <legend>Foto opcional</legend>
               <div>
                 <label>
                   Foto de perfil
@@ -257,19 +248,10 @@ export function Apply({
                   </div>
                 )}
               </div>
-              <label>
-                Data de iniciação
-                <input
-                  type="date"
-                  name="joined"
-                  max={today()}
-                  defaultValue={saved?.joined}
-                />
-              </label>
             </fieldset>
             <small>
               Após a aprovação, os membros podem consultar teu perfil, incluindo
-              o ID, o aniversário e os dados opcionais. O e-mail fica restrito à
+              o ID, o dia e mês de nascimento, a iniciação e a foto. O e-mail fica restrito à
               administração.
             </small>
             {msg && (
@@ -612,40 +594,9 @@ function Profiles() {
             </details>
           )}
         {m && (
-          <div className="split" key={id}>
+          <div className="folio03" key={id}>
             <div>
-              <div className="identity chapterID">
-                <header>
-                  <img src="/brasao.svg" width="52" alt="" />
-                  PELOTAS Nº 03
-                </header>
-                <Person id={id} />
-                <h2>{m.name}</h2>
-                <p>
-                  {m.preferred && m.preferred + " · "}
-                  {m.grade || "Grau não informado"} · {m.position} · Gestão{" "}
-                  {m.cohort}
-                </p>
-                <header>
-                  ID {m.demolay || "—"}
-                  <span>{m.status}</span>
-                </header>
-              </div>
-              <small>Identificação interna do Capítulo · Gestão {d.term}</small>
-              {(mid === id || r.call) &&
-                marks({ lists: d.lists.filter((l) => l.date <= today()) }, id)
-                  .length > 0 && (
-                  <p>
-                    Frequência registrada ·{" "}
-                    {percent(
-                      marks(
-                        { lists: d.lists.filter((l) => l.date <= today()) },
-                        id,
-                      ),
-                    )}
-                    %
-                  </p>
-                )}
+              <Pass03 m={m} term={d.term}><Person id={id}/></Pass03>
               {can && (
                 <div className="actions">
                   <Upload kind="photo" id={id} />
@@ -667,45 +618,7 @@ function Profiles() {
               )}
             </div>
             <div>
-              <Journey m={m} term={d.term} edit={r.secretary} run={run}/>
-              <p>{m.bio}</p>
-              {d.history
-                .filter((h) => h.member === id)
-                .map((h) => (
-                  <p key={h.id}>
-                    {when(h.date)} · {h.title}
-                  </p>
-                ))}
-              {can && (
-                <form
-                  key={id}
-                  className="plain"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const v = values(e);
-                    v.birthday = v.birthday.split("/").reverse().join("-");
-                    run("profile", v, id);
-                  }}
-                >
-                  <label>
-                    Sobre mim
-                    <textarea name="bio" defaultValue={m.bio} maxLength={300} />
-                  </label>
-                  <label>
-                    Aniversário (dia/mês)
-                    <input
-                      required
-                      name="birthday"
-                      placeholder="29/08"
-                      pattern="(0[1-9]|[12][0-9]|3[01])/(0[1-9]|1[0-2])"
-                      defaultValue={
-                        m.birthday?.split("-").reverse().join("/") || ""
-                      }
-                    />
-                  </label>
-                  <button className="primary">Salvar perfil</button>
-                </form>
-              )}
+              <Journey m={m} term={d.term} history={d.history.filter(h=>h.member===id)}/>
             </div>
           </div>
         )}
@@ -1556,8 +1469,8 @@ export function JoinQueue() {
                 x.grade,
                 x.cohort,
                 x.preferred,
-                x.birthday?.split("-").reverse().join("/"),
-                x.joined && when(x.joined),
+                x.birthDate && "Nascimento em " + when(x.birthDate),
+                x.joined && "Iniciação em " + when(x.joined),
               ]
                 .filter(Boolean)
                 .join(" · ")}

@@ -409,6 +409,7 @@ export function mutate(d, b, r, mid, email) {
     }
     check(validCohort(q.cohort), "Confira a gestão de iniciação.");
     m.position = "Sem cargo";
+    if(!m.birthDate && q.birthDate)confirmBirth(m,{date:q.birthDate,hold:m.holdSenior?'on':''});
     m.grade = q.grade;
     m.cohort = q.cohort;
     for (const field of ["preferred", "birthday", "joined"])

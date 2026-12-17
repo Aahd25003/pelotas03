@@ -1,30 +1,39 @@
 import {anniversary,elapsed} from './trajectory.js'
-import {today} from './core.js'
 const medals={25:'Bronze',50:'Prata',75:'Ouro',100:'Diamante'}
 const br=d=>d?d.split('-').reverse().join('/'):'Sem data registrada'
-export function Journey({m,term,edit,run}){
- const senior=m.status==='Sênior'
- return <div className="journey03">
- <h2>Minha vida DeMolay</h2>
- <strong>{elapsed(m.joined)}</strong> · Tempo de Ordem
- <ol>
- <li>Grau Iniciático<small>{br(m.joined)}</small></li>
- <li>Grau DeMolay<small>{m.elevated?br(m.elevated):m.grade==='Iniciático'?'Aguardando elevação':'Sem data registrada'}</small></li>
- <li>Sênior · 21 anos<small>{senior?'Etapa alcançada':m.holdSenior?'Em análise pela Secretaria':m.birthDate?br(anniversary(m.birthDate)):'Sem previsão disponível'}</small></li>
- <li>Situação atual<small>{m.status}</small></li>
- </ol>
- <h3>Insígnias de presença</h3>
- <p>Gestão atual · {term}</p>
- <div className="medals03">{Object.entries(medals).map(([n,title])=>
- <div key={n} data-earned={m.level>=Number(n)}>
- <img src="/brasao.svg" alt=""/><b>{title}</b>{n}%<small>{m.level>=Number(n)?'Conquistada':'Pendente'}</small>
- </div>)}</div>
- {m.pastAwards?.length>0&&<details><summary>Gestões anteriores</summary>{m.pastAwards.map(a=><p key={a.term}>{a.term} · {medals[a.level]} · {a.level}% ou mais</p>)}</details>}
- {edit&&<details key={m.id+m.birthDate+String(m.holdSenior)}><summary>Secretaria · Nascimento e exceções</summary>
- <form className="plain" onSubmit={e=>{e.preventDefault();run('confirmBirth',Object.fromEntries(new FormData(e.currentTarget)),m.id)}}>
- <label>Data de nascimento confirmada<input type="date" name="date" min="1900-01-01" max={today()} defaultValue={m.birthDate||''}/></label>
- <small>Sem data completa, a mudança automática fica suspensa. A confirmação pode alterar o status imediatamente.</small>
- <label><input type="checkbox" name="hold" defaultChecked={m.holdSenior}/> Suspender passagem automática para Sênior</label>
- <button>Salvar confirmação</button></form></details>}
+import {BookOpen,ShieldCheck,Crown,Check,Star,Gem,Shield,Landmark} from 'lucide-react'
+export function Pass03({m,term,children}){
+ return <div className="pass03">
+  <div className="issuer03"><img src="/brasao.svg" alt=""/><div>Ordem DeMolay<b>Capítulo Pelotas nº 03</b></div></div>
+  <div className="holder03">{children}<div><b>{m.name}</b>{m.position&&m.position!=='Sem cargo'?m.position:'Membro do Capítulo'}</div></div>
+  <div className="serial03">{[['ID DeMolay',m.demolay],['Grau',m.grade],['Situação',m.status]].map(([k,v])=><div key={k}>{k}<b>{v||'—'}</b></div>)}</div>
+  <div className="edge03">Identificação interna <span>Gestão {term}</span></div>
  </div>
+}
+function Medal({n,level}){
+ const Icon=({25:Shield,50:Star,75:Crown,100:Gem})[n]
+ return <div className={'award03 a'+n+(level>=n?' earned03':'')}>
+  <div className="coin03"><Icon size={25} strokeWidth={1.7}/>{level>=n&&<i><Check size={12}/></i>}</div>
+  <b>{medals[n]}</b><span>{n}%</span><small>{level>=n?'Conquistada':'Pendente'}</small>
+ </div>
+}
+export function Journey({m,term,history}){
+ const senior=m.status==='Sênior'
+ const rows=[
+  [BookOpen,'Grau Iniciático',br(m.joined),!!m.joined],
+  [ShieldCheck,'Grau DeMolay',m.elevated?br(m.elevated):m.grade==='Iniciático'?'Aguardando elevação':'Sem data registrada',!!m.elevated||m.grade==='DeMolay'],
+  [Crown,'Sênior · 21 anos',senior?'Etapa alcançada':m.holdSenior?'Em análise':m.birthDate?br(anniversary(m.birthDate)):'Sem previsão disponível',senior],
+  [Landmark,'Situação atual',m.status,true]]
+ return <>
+ <div className="life03">
+ <h2>Minha vida DeMolay</h2>
+ <div className="duration03">Tempo de Ordem<b>{elapsed(m.joined)}</b></div>
+ {rows.map(([Icon,title,value,done])=><div className={'step03'+(done?' done03':'')} key={title}><i><Icon size={17}/></i><b>{title}</b><span>{value}</span></div>)}
+ {history.length>0&&<details><summary>Histórico capitular</summary>{history.map(h=><p key={h.id}>{br(h.date)} · {h.title}</p>)}</details>}
+ </div>
+ <div className="collection03">
+ <div className="title03"><h2>Insígnias de presença</h2><span>Gestão {term}</span></div>
+ <div className="gallery03">{Object.keys(medals).map(n=><Medal key={n} n={n} level={m.level||0}/>)}</div>
+ {!!m.pastAwards?.length&&<details><summary>Gestões anteriores</summary>{m.pastAwards.map(a=><p key={a.term}>{a.term} · {medals[a.level]} · {a.level}% ou mais</p>)}</details>}
+ </div></>
 }

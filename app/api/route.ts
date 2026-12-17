@@ -109,7 +109,7 @@ export async function handle(req,env,u) {
           registration: true,
           email,
           initialName: u.fullName || "",
-          pending: submitted(row)?.userId === u.userId ? unpack(row) : null,
+          pending: row && unpack(row).userId === u.userId ? unpack(row) : null,
         },
         { status: 403, headers: { "Cache-Control": "private,no-store" } },
       );

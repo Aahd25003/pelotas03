@@ -33,7 +33,7 @@ Revise especialmente a aprovação de membros, as permissões financeiras e os v
 
 ## Ficha capitular e passagem para Sênior
 
-Em Perfil e carteirinha, escolha o membro e abra Secretaria · Nascimento e exceções. A Secretaria confirma a data completa ou suspende a automação individual. O titular pode consultar a previsão. A permissão Secretaria inclui a Diretoria por padrão, conforme as configurações do portal.
+Novas solicitações exigem nascimento e iniciação completos. O formulário de exceções foi removido. O titular pode consultar a previsão. A permissão Secretaria inclui a Diretoria por padrão, conforme as configurações do portal.
 
 O servidor usa a data de São Paulo ao carregar o portal e na rotina scheduled. Para execução sem visitas, configure o agendamento diário no ambiente que executa o Worker. A atualização preserva a conta, remove o cargo e mantém acessos administrativos explícitos. Corrigir uma passagem automática antecipada para data futura reativa o membro sem devolver o cargo.
 
