@@ -57,7 +57,7 @@ async function deliver(endpoint,keys,client,message){
  let body;
  if(client)try{body=await payload(client,message)}catch{body=undefined}
  const send=async body=>{
- const res=await fetch(endpoint,{method:'POST',redirect:'error',headers:{Urgency:'high',...(body?{'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream'}:{}),TTL:'14400',Authorization:'vapid t='+jwt+', k='+keys.key},body,signal:AbortSignal.timeout(6500)});
+ const res=await fetch(endpoint,{method:'POST',redirect:'manual',headers:{Urgency:'high',...(body?{'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream'}:{}),TTL:'14400',Authorization:'vapid t='+jwt+', k='+keys.key},body,signal:AbortSignal.timeout(6500)});
  return res.status;
  };
  const status=await send(body);

@@ -68,7 +68,7 @@ import vm from 'node:vm';
  assert.equal(key.length,87);
  let deliveries=0;
  globalThis.fetch=async(url,opt)=>{
-   assert.equal(url,endpoint);assert.ok(opt.headers.Authorization.endsWith('k='+key));deliveries++;return new Response('',{status:201})
+   assert.equal(url,endpoint);assert.equal(new Request(url,opt).redirect,'manual');assert.ok(opt.headers.Authorization.endsWith('k='+key));deliveries++;return new Response('',{status:201})
  };
  try{
    assert.equal((await push('add')).status,200);
@@ -113,9 +113,18 @@ import vm from 'node:vm';
    assert.equal((await (await notices()).json()).length,0);
    assert.equal((await (await notices({...notice,id:crypto.randomUUID(),visible:true,target:'all'})).json()).accepted,1);
    assert.equal(sentCount,2);
+   let requests=0;
+   globalThis.fetch=async(url,opts)=>{
+     requests++;
+     if(opts.redirect!=='manual')throw Error('Unsupported redirect mode');
+     return new Response(null,{status:307,headers:{location:'https://example.org'}})
+   };
+   const redirectResult=await (await notices({...notice,id:crypto.randomUUID()})).json();
+   assert.equal(requests,1);assert.equal(redirectResult.failed,1);
+   assert.deepEqual(redirectResult.errors,['HTTP 307']);
    sqlite.exec("UPDATE sessions SET email='teste@gmail.com',uid='google:123'");
    const inbox=await (await notices()).json();
-   assert.equal(inbox.length,2);assert.equal(inbox[0].title,notice.title);assert.ok(!('target' in inbox[0]));
+   assert.equal(inbox.length,3);assert.equal(inbox[0].title,notice.title);assert.ok(!('target' in inbox[0]));
    console.log('OK: notificações administrativas simuladas, destinatário, histórico privado e duplicidade');
    let attempts=0;
    globalThis.fetch=async(url,opt)=>{attempts++;assert.equal(opt.headers.Urgency,'high');return new Response(null,{status:opt.body?415:410})};
