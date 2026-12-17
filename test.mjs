@@ -499,3 +499,14 @@ import {council} from './app/api/council.js'
  assert.ok(workbook(s.report).length>500)
  console.log('OK: painel, restrição de acesso, concorrência, datas, alertas e relatórios')
 }
+import {agenda,isReminder} from './app/council.js'
+{
+ const board={start:'2026-12-12',end:'2027-08-07',items:[{title:'X',date:'2027-03-18',kind:'Tarefa',status:'Planejado'}]}
+ for(const n of [0,1,7,15,30,12]){
+ const date=new Date(Date.parse('2027-03-18')-n*86400000).toISOString().slice(0,10)
+ assert.equal(isReminder(agenda(board,date).find(x=>x.title==='X')),n!==12)
+ }
+ board.items[0].status='Concluído'
+ assert.ok(!agenda(board,'2027-03-11').some(x=>x.title==='X'))
+ console.log('OK: lembretes de prazos e exclusão de tarefas concluídas')
+}

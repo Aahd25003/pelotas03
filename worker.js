@@ -19,7 +19,7 @@ export default {
  const url=new URL(req.url);
  try{
  if(url.pathname==="/push")return await pushRoute(req,env);
- if(url.pathname==="/reminders"&&req.method==="GET")return await daily(env);
+ if(url.pathname==="/reminders"&&req.method==="GET"){await dailySenior(env.DB);return await daily(env);}
  if(url.pathname.startsWith('/auth/'))return await auth(req,env);
  if(url.pathname==='/api'){
  if(!env.DB)return Response.json({error:"Configuração em andamento."},{status:503});

@@ -1,10 +1,11 @@
+import {Desk,Briefing,symbols} from './Desk.jsx';
 import {useState,useEffect} from 'react'
 import {today,when,br} from './core.js'
 import {days,summary,months,rate,pct,offices} from './council.js'
 import {Exports} from './archive.jsx'
 import {wordFile} from './documents.js'
 import './council.css'
-const tabs=['Resumo','Frequência','Dias obrigatórios','Planejamento','Filantropias','Relatórios']
+const tabs=['Resumo','Frequência','Dias obrigatórios','Planejamento','Filantropias','Relatórios','Assistente']
 const kinds=['Meta','Tarefa','Escola de Iniciáticos','Acompanhamento','Ideia','Transição','Filantropia','Dia obrigatório']
 const statuses=['Planejado','Em andamento','Aguardando comprovação','Concluído']
 const fields=e=>Object.fromEntries(new FormData(e.currentTarget))
@@ -34,7 +35,7 @@ function Editor({rec,d,save,close,busy}){
  </form>
 }
 export function Council({d,go}){
- const [state,S]=useState(null),[err,E]=useState(''),[busy,B]=useState(false),[tab,T]=useState(0),[edit,F]=useState(null),[month,M]=useState(''),[focus,H]=useState(''),[kind,K]=useState(''),[owner,O]=useState(''),[grade,G]=useState(''),[cohort,C]=useState(''),[previous,P]=useState(null)
+ const [search,Search]=useState(''),[filter,Filter]=useState('');const [state,S]=useState(null),[err,E]=useState(''),[busy,B]=useState(false),[tab,T]=useState(0),[edit,F]=useState(null),[month,M]=useState(''),[focus,H]=useState(''),[kind,K]=useState(''),[owner,O]=useState(''),[grade,G]=useState(''),[cohort,C]=useState(''),[previous,P]=useState(null)
  useEffect(()=>{request().then(x=>{if(x.term!==d.term)throw Error('Atualize a gestão.');S(x)}).catch(e=>E(e.message))},[d.term])
  if(!state)return <section>{err||'Carregando a gestão…'}</section>
  const b=state.board,now=today(),range=months(b.start,b.end),all=summary(d,b,b.start,b.end)
@@ -53,11 +54,11 @@ export function Council({d,go}){
  if(x.kind==='Meta'&&x.status==='Concluído')x.progress='100'
  persist({...b,items:[x,...b.items.filter(y=>y.id!==x.id)]})
  }
- function jump(n){T(n);F(null);E('');H('')}
+ function jump(n){window.scrollTo(0,0);T(n);Search("");Filter("");K("");O("");F(null);E('');H('')}
  const active=d.members.filter(m=>m.status==='Ativo')
  const progress=Math.min(100,Math.max(0,Math.floor(100*(Date.parse(now)-Date.parse(b.start))/Math.max(86400000,Date.parse(b.end)-Date.parse(b.start)))))
- const due=b.items.filter(x=>x.kind!=='Dia obrigatório'&&x.status!=='Concluído').sort((x,y)=>x.date.localeCompare(y.date))
- const visible=b.items.filter(x=>tab===4?x.kind==='Filantropia':!['Dia obrigatório','Filantropia'].includes(x.kind)&&(!kind||kind===x.kind)&&(!owner||x.owner===owner))
+  
+ const visible=b.items.filter(x=>(!filter||x.status===filter)&&[x.title,x.notes,x.owner].join(" ").toLowerCase().includes(search.toLowerCase())).filter(x=>tab===4?x.kind==='Filantropia':!['Dia obrigatório','Filantropia'].includes(x.kind)&&(!kind||kind===x.kind)&&(!owner||x.owner===owner))
  const people=all.people.filter(x=>(!grade||grade===x.grade)&&(!cohort||cohort===x.cohort))
  const trend=all.timeline.map(([m])=>[when(m),rate(all.calls.filter(l=>l.date.startsWith(m)).flatMap(l=>people.map(p=>l.marks[p.id]).filter(Boolean)))])
  const contact=(x)=><button onClick={()=>{jump(3);F({kind:'Acompanhamento',title:'Contato · '+x.name})}}>Acompanhar</button>
@@ -68,19 +69,13 @@ export function Council({d,go}){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([wordFile({kind:'Relatório',title:report.title,term:d.term,text},new Uint8Array(await r.arrayBuffer()))]));a.download=name+'.docx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}catch{E('Não foi possível gerar o Word.')}
  }
  return <div className="gc03">
- <div className="gcHero"><div><small>CAPÍTULO PELOTAS Nº 03　 /　 TRÍADE</small><h2>Gestão {d.term}</h2><span>{when(b.start)} — {when(b.end)}</span></div><div><strong>{progress}% do período</strong><progress value={progress} max="100"/><span>{Math.max(0,(Date.parse(b.end)-Date.parse(now))/86400000)} dias restantes</span></div></div>
- <div className="gcNav">{tabs.map((t,i)=><button key={t} aria-pressed={tab===i} onClick={()=>jump(i)}>{t}</button>)}</div>
+ <div className="gcHero"><div><small>CAPÍTULO PELOTAS Nº 03　 /　 TRÍADE</small><h2>Gestão {d.term}</h2><span>{when(b.start)} — {when(b.end)}</span><div className="ctQuick"><button onClick={()=>{jump(3);F({kind:"Tarefa"})}}>+ Nova tarefa</button><button onClick={()=>jump(5)}>Baixar relatório</button></div></div><div><strong>{progress}% do período</strong><progress value={progress} max="100"/><span>{Math.max(0,(Date.parse(b.end)-Date.parse(now))/86400000)} dias restantes</span></div></div>
+ <div className="gcNav">{tabs.map((t,i)=>{const Icon=symbols[i];return <button key={t} aria-pressed={tab===i} onClick={()=>jump(i)}><Icon size={16}/>{t}</button>})}</div>
  {err&&<p role="alert">{err}</p>}
  {tab===0&&<>
- <div className="gcStats">{[0,2,1,12].map(i=><section key={i}><small>{all.stats[i][0]}</small><strong>{all.stats[i][1]}</strong></section>)}</div>
- <div className="gcGrid"><section><h2>Frequência por mês</h2><Bars rows={all.timeline.map(([m,v])=>[when(m),v])}/><small>— indica que ainda não há chamada preenchida.</small></section>
- <section><h2>Próximos passos</h2>{due.slice(0,4).map(x=><p key={x.id}>{x.date<now?'Em atraso · ':''}{when(x.date)} · {x.title}</p>)}
- {all.required.filter(x=>x.status!=='Concluído').map(x=><p key={x.title}><b>{x.title}</b> · {x.date?when(x.date):x.period}</p>)}
- {all.required.filter(x=>x.date&&x.status!=='Concluído'&&(Date.parse(x.date)-Date.parse(now))<=30*86400000).map(x=><p key={x.title}>⚑ {x.title} · {x.date<now?'Em atraso':Math.round((Date.parse(x.date)-Date.parse(now))/86400000)+' dias restantes'}</p>)}
- <div className="gcActions"><button onClick={()=>jump(1)}>{all.alerts.length} com faltas seguidas</button><button onClick={()=>go(16)}>Pendências mensais</button></div></section>
- <section><h2>Agenda da gestão</h2>{all.events.filter(x=>x.date>=now).slice(0,5).map(x=><p key={x.id}>{when(x.date)} · {x.name}</p>)}<button onClick={()=>go(2)}>Abrir calendário</button></section>
- <section><h2>Tríade</h2>{offices.map(o=><p key={o}><b>{o}</b><br/>{active.find(m=>m.position===o)?.name||'Cargo vago'}</p>)}<button onClick={()=>jump(5)}>Baixar relatório</button></section></div>
+ <Desk {...{d,b,all,jump,go,active,edit:F}}/>
  <section><details><summary>Ajustar datas da gestão</summary><form className="gcForm" onSubmit={e=>{e.preventDefault();persist({...b,...fields(e)})}}><label>Posse<input required type="date" name="start" defaultValue={b.start}/></label><label>Encerramento<input required type="date" name="end" defaultValue={b.end}/></label><button disabled={busy}>Salvar período</button></form></details></section></>}
+ {tab===6&&<Briefing {...{b,all,jump}}/>}
  {tab===1&&<>
  <section><h2>Acompanhamento da gestão</h2><p>Duas ou mais faltas consecutivas sem justificativa entre as últimas marcações. Nenhuma penalidade automática.</p>
  {!all.alerts.length&&<small>Nenhum alerta no período.</small>}{all.alerts.map(x=><div className="gcLine" key={x.id}><b>{x.name} · {x.streak} faltas</b>{contact(x)}</div>)}</section>
@@ -88,7 +83,7 @@ export function Council({d,go}){
  <label>Turma<select value={cohort} onChange={e=>C(e.target.value)}><option value="">Todas</option>{[...new Set(active.map(x=>x.cohort))].map(x=><option key={x}>{x}</option>)}</select></label></div><p>Presenças divididas pelo total de marcações, incluindo justificadas. Chamadas futuras ficam de fora.</p>
  <h2>Por mês</h2><Bars rows={trend}/><h2>Por reunião</h2><Bars rows={all.calls.map(l=>[when(l.date)+' · '+l.name,rate(people.map(m=>l.marks[m.id]).filter(Boolean))])}/>
  <h2>Por membro</h2><Bars rows={people.map(p=>[p.name,pctValue(p)])}/></section></>}
- {tab===2&&<section><h2>Dias obrigatórios</h2><p>Comunique a todos os membros. Justificativas de ausência dependem do Conselho Consultivo. Confirme a divisão do Dia dos Pais com a próxima gestão.</p>
+ {tab===2&&<section><h2>Dias obrigatórios</h2><p>Avisos para aparelhos inscritos com 30, 15, 7 e 1 dia de antecedência e no próprio dia. Sem data planejada, a referência é a abertura do mês. <button onClick={()=>go(12)}>Configurar avisos</button></p><p>Comunique a todos os membros. Justificativas de ausência dependem do Conselho Consultivo. Confirme a divisão do Dia dos Pais com a próxima gestão.</p>
  <a href="https://www.gcemg.org.br/wp-content/uploads/2026/01/Vade-Mecum-DeMolay.pdf#page=93" target="_blank" rel="noreferrer">Regulamento Geral · arts. 216 a 224</a>
  {days.slice().sort((x,y)=>((+x[0]-Number(b.start.slice(5,7))+12)%12)-((+y[0]-Number(b.start.slice(5,7))+12)%12)).map(([m,t,p,desc])=>{
  const x=b.items.find(y=>y.kind==='Dia obrigatório'&&y.title===t)
@@ -98,11 +93,11 @@ export function Council({d,go}){
  {edit?.title===t?editor:<button onClick={()=>F(x||{kind:'Dia obrigatório',title:t})}>{x?'Editar atividade':'Planejar'}</button>}</div>})}</section>}
  {(tab===3||tab===4)&&<section><div className="gcLine"><h2>{tab===4?'Impacto social':'Caderno da Tríade'}</h2><button className="primary" onClick={()=>F({kind:tab===4?'Filantropia':kind||'Meta'})}>{tab===4?'Nova campanha':'Novo registro'}</button></div>
  {tab===3?<div className="gcActions"><select aria-label="Filtrar categoria" value={kind} onChange={e=>K(e.target.value)}><option value="">Todas as categorias</option>{kinds.slice(0,6).map(x=><option key={x}>{x}</option>)}</select><select aria-label="Filtrar responsável" value={owner} onChange={e=>O(e.target.value)}><option value="">Todos os responsáveis</option>{['Tríade',...offices].map(x=><option key={x}>{x}</option>)}</select></div>:<p>{all.stats[10][1]} ações concluídas · {all.stats[11][1]} beneficiados informados</p>}
- {editor}{!visible.length&&!edit&&<p>Nenhum registro nesta seleção.</p>}
+ <div className="gcActions"><label>Buscar<input type="search" value={search} onChange={e=>Search(e.target.value)} placeholder="Atividade ou responsável"/></label><label>Situação<select value={filter} onChange={e=>Filter(e.target.value)}><option value="">Todas</option>{statuses.map(x=><option key={x}>{x}</option>)}</select></label></div>{editor}{!visible.length&&!edit&&<p>Nenhum registro nesta seleção.</p>}
  {visible.map(x=><div className="gcItem" key={x.id}><small>{x.kind} · {when(x.date)} · {x.owner}</small><div className="gcLine"><b>{x.title}</b><span>{x.status}</span></div>
  {x.kind==='Meta'&&<progress max="100" value={+x.progress||0}/>}
  {tab===4&&<p>{x.people||0} beneficiados · {x.hours||0} h · {br(+x.amount||0)}</p>}
- <p>{x.notes}</p><div className="gcActions"><button onClick={()=>{F(x);window.scrollTo(0,0)}}>Editar</button><button disabled={busy} onClick={()=>{if(confirm('Excluir este registro do painel?'))persist({...b,items:b.items.filter(y=>y.id!==x.id)})}}>Excluir</button></div></div>)}</section>}
+ <p>{x.notes}</p>{x.event&&<small>Evento · {d.events.find(y=>y.id===x.event)?.name||'Não encontrado'}</small>}{x.list&&<p>Presenças vinculadas · {Object.values(d.lists.find(y=>y.id===x.list)?.marks||{}).filter(v=>v==='Presente').length}</p>}<div className="gcActions"><button disabled={busy} onClick={()=>save({...x,status:x.status==='Concluído'?'Em andamento':'Concluído',date:x.status==='Concluído'?x.date:now})}>{x.status==='Concluído'?'Reabrir':'Concluir hoje'}</button><button onClick={()=>{F(x);window.scrollTo(0,0)}}>Editar</button><button disabled={busy} onClick={()=>{if(confirm('Excluir este registro do painel?'))persist({...b,items:b.items.filter(y=>y.id!==x.id)})}}>Excluir</button></div></div>)}</section>}
  {tab===5&&<section><h2>Central de relatórios</h2><p>Os arquivos incluem dados internos. A transição oficial preserva a gestão encerrada. Registros pessoais de acompanhamento ficam fora do relatório histórico.</p><div className="gcActions"><label>Período<select value={month} onChange={e=>M(e.target.value)}><option value="">Gestão inteira</option>{range.map(x=><option key={x} value={x}>{when(x)}</option>)}</select></label>
  <label>Conteúdo<select value={focus} onChange={e=>H(e.target.value)}><option value="">Relatório geral</option>{s.report.tabs.map(t=><option key={t.name}>{t.name}</option>)}</select></label></div>
  <p>{report.subtitle}</p><div className="gcActions"><Exports report={report} name={name} label="Relatório da gestão" technical={false}/><button onClick={word}>Word</button></div>

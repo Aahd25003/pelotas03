@@ -1,3 +1,4 @@
+import {agenda,isReminder,offices,bounds} from './app/council.js';
 import {SignJWT,base64url} from 'jose';
 import {identity} from './auth.js';
 import {seal,unseal} from './app/api/cloud.js';
@@ -133,6 +134,11 @@ export async function daily(env,now=Date.now(),day=today()){
  const devices=(await db.prepare('SELECT id,member,sealed FROM p03_devices WHERE last<>? AND checked<? LIMIT 10').bind(day,now-600000).all()).results;
  if(!devices.length)return reply({status:'ok'});
  const d=JSON.parse((await db.prepare('SELECT data FROM chapter WHERE id=1').first()).data);
+ let reminders=[]
+ if(d.term&&await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='council03'").first()){
+  const board=await db.prepare("SELECT data FROM council03 WHERE term=?").bind(d.term).first()
+  const [start,end]=bounds(d.term); reminders=agenda(board?JSON.parse(board.data):{start,end,items:[]},day).filter(isReminder)
+ }
  const keys=await credentials(env);
  let errors=0;
  for(const row of devices){
@@ -141,7 +147,9 @@ export async function daily(env,now=Date.now(),day=today()){
    try{
      const {endpoint,user,client}=await unseal(env.AI_CONFIG_KEY,row.sealed);
      const valid=d.members.some(m=>m.id===row.member&&m.status==='Ativo')&&d.access.some(a=>a.id===user&&a.member===row.member);
-     const status=!valid?410:due(d,row.member,day)?await deliver(endpoint,keys,client):204;
+     const office=d.members.find(x=>x.id===row.member)?.position
+     const notify=offices.includes(office)&&reminders.some(x=>x.owner==='Tríade'||x.owner===office)
+     const status=!valid?410:(notify||due(d,row.member,day))?await deliver(endpoint,keys,client,notify?{title:'Capítulo Pelotas nº 03',text:'Confira os prazos e avisos no Painel da Gestão.',id:'gestao-'+day}:undefined):204;
      if([404,410].includes(status))await db.prepare('DELETE FROM p03_devices WHERE id=?').bind(row.id).run();
      else if(status>=200&&status<300)await db.prepare('UPDATE p03_devices SET last=? WHERE id=?').bind(day,row.id).run();
      else errors++;

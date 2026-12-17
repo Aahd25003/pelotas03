@@ -1,3 +1,4 @@
+import {agenda,summary as councilSummary,bounds} from '../council.js';
 import {council} from "./council.js";
 import {promote,archiveAwards} from '../trajectory.js';
 // @ts-nocheck
@@ -141,6 +142,25 @@ export async function handle(req,env,u) {
   const r = rights(d, role, mid),
     { admin, finance } = r;
   const rev = row.rev;
+  if(!get&&body.action==="councilBrief"){
+    if(!r.council)return fail(403);
+    if(!Number.isInteger(body.topic)||body.topic<0||body.topic>3)return fail(400);const topic=["Próximas prioridades","Participação","Metas","Transição"][Number(body.topic)]
+    if(!topic)return fail(400)
+    try{
+      const ai=await db.prepare("SELECT sealed FROM ai_settings WHERE id=2").first()
+      if(!ai)return response({offline:true})
+      const savedBoard=await db.prepare("SELECT data FROM council03 WHERE term=?").bind(d.term).first()
+      const [start,end]=bounds(d.term)
+      const board=savedBoard?JSON.parse(savedBoard.data):{start,end,items:[]}
+      const a=councilSummary(d,board,board.start,board.end)
+      const deadlines=agenda(board).filter(x=>!x.period)
+      const info={topic,frequencia:a.stats[0][1],chamadas:a.calls.length,alertas:a.alerts.length,diasCumpridos:a.stats[12][1],metas:board.items.filter(x=>x.kind==="Meta").length,atrasos:deadlines.filter(x=>x.gap<0).length,proximos7dias:deadlines.filter(x=>x.gap>=0&&x.gap<=7).length}
+      const usage=await db.prepare("INSERT INTO ai_usage(day,total) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET total=total+1 RETURNING total").bind("groq-"+today()).first()
+      if(usage.total>100)return response({offline:true})
+      const text=await invoke(await unseal(env.AI_CONFIG_KEY,ai.sealed),"Oriente a Tríade de um Capítulo DeMolay. Responda em português com até três ações concretas sobre o tópico, em texto simples. Use só os dados fornecidos. Sem chamadas não há frequência. Não invente regras, datas ou nomes.",JSON.stringify(info),850)
+      return response({text})
+    }catch{return response({offline:true})}
+  }
   if(url.searchParams.has("council"))return council(db,d,r,get,body,rev,url.searchParams.get("previous"));
   if(get&&params==="?featured")return response({featured:d.featured?.until>=today()?d.featured:null});
   if(!get&&body.action==="monthlySummary"){

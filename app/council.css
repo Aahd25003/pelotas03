@@ -33,3 +33,41 @@
 .gc03 table{width:100%;font-size:13px;border-collapse:collapse}
 .gc03 td,.gc03 th{text-align:left;padding:10px;border-bottom:1px solid var(--gc);min-width:90px}
 @container(max-width:700px){.gcStats{grid-template-columns:repeat(2,minmax(0,1fr))}.gcGrid,.gcForm{grid-template-columns:minmax(0,1fr)}.gc03 .gcBar{grid-template-columns:minmax(0,1fr) 28% 54px}.gc03 .gcNav button{padding:10px 9px;flex:auto}}
+.gc03 .gcHero{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(110deg,#0a223d,#1b466b);padding:26px clamp(20px,3cqw,34px)}
+.gcHero:before{content:'';position:absolute;inset:0;background:url(/brasao.svg) 59% center/230px auto no-repeat;opacity:.09;z-index:-1}
+.ctQuick,.ctHead,.ctTiles button>span{display:flex;align-items:center;gap:10px}
+.ctQuick{margin-top:16px;flex-wrap:wrap}
+.gc03 .ctQuick button{border:1px solid #ffffff38;background:#ffffff12;color:#fff;font-size:13px;padding:9px 14px}
+.gc03 .ctQuick button:first-child{background:#f3d598;color:#122a43}
+.gc03 .gcNav{gap:4px;background:var(--paper);padding:6px;border-radius:16px;border:1px solid var(--line)}
+.gc03 .gcNav button{display:flex;align-items:center;justify-content:center;gap:6px;flex:auto;background:transparent;border:0;padding:11px 9px}
+.gc03 .gcNav button[aria-pressed=true]{background:#173f64;box-shadow:0 3px 8px #18345924}
+.gc03 .gcNav button:hover:not([aria-pressed=true]){background:var(--wash)}
+.ctTiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.gc03 .ctTiles button{display:block;text-align:left;white-space:normal;background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:18px;color:var(--muted);font-size:13px;box-shadow:var(--shadow)}
+.gc03 .ctTiles button:hover{border-color:#c7a25e;transform:translateY(-2px)}
+.ctTiles strong{display:block;font-size:clamp(23px,3cqw,34px);line-height:1.3;color:var(--ink);margin:10px 0 3px;letter-spacing:-1px}
+.ctHead,.ctTiles button>span{justify-content:space-between}
+.ctTiles button>span{color:var(--gold)}
+.ctTiles svg:first-child{padding:7px;width:34px;height:34px;background:var(--cream);border-radius:10px}
+.gc03 .ctHead h2{margin:0;font-size:18px}
+.ctHead{margin-bottom:14px;flex-wrap:wrap}
+.gc03 .ctHead button{font-size:12px;color:var(--gold);background:transparent;padding:5px}
+.gc03 .ctRow{display:flex;gap:12px;align-items:center;padding:13px 0;border:0;border-radius:0;border-top:1px solid var(--line);background:transparent;color:var(--ink);width:100%;font-size:13px;text-align:left;line-height:1.45;box-shadow:none;white-space:normal}
+.gc03 button.ctRow:hover{background:var(--wash)}
+.ctRow>span{min-width:0;flex:1}
+.ctRow small{display:block;font-weight:500;color:var(--muted);margin-top:3px}
+.ctRow em,.ctRow strong{font-style:normal;font-size:12px;padding:6px 9px;border-radius:9px;background:var(--cream);color:var(--gold)}
+.ctRow strong{background:var(--wash);color:var(--ink);min-width:55px;text-align:center}
+.ctPlot{display:flex;min-height:190px;gap:3px;overflow-x:auto}
+.gc03 .ctPlot button{display:flex;flex-direction:column;align-items:center;justify-content:space-between;flex:1;min-width:32px;padding:6px 0;gap:7px;background:transparent;color:var(--muted);font-size:12px;box-shadow:none;border:0}
+.gc03 .ctPlot button:is(:hover,[aria-pressed=true]){background:var(--cream);color:var(--gold)}
+.ctPlot button i{height:124px;width:55%;display:flex;align-items:flex-end;background:var(--wash);border-radius:6px;overflow:hidden}
+.ctPlot button em{width:100%;background:linear-gradient(#e5bf76,#aa7a31);border-radius:6px}
+.ctPlot button small{font-size:10px}
+.ctTrend p{font-size:12px;color:var(--muted)}
+.ctOutput{padding:20px;background:var(--wash);border-left:3px solid #c79d52;border-radius:8px;white-space:pre-line;line-height:1.7}
+.gc03 .gcItem{padding:16px;border:1px solid var(--line);border-radius:15px}
+.gc03 .gcItem .gcLine{margin:0 0 8px}
+.gc03 .gcItem .gcLine span{font-size:12px;background:var(--cream);padding:6px 10px;border-radius:12px}
+@container(max-width:740px){.ctTiles{grid-template-columns:1fr 1fr;gap:9px}.gc03 .ctTiles button{padding:13px}.gc03 .gcGrid{grid-template-columns:1fr}.gc03 .gcNav button{font-size:12px}.gc03 .gcHero>div:last-child{width:100%}.gc03 .ctRow{gap:7px}.gc03 .ctRow em{max-width:90px}}

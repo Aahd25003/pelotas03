@@ -52,3 +52,18 @@ export function summary(d,board,a,b,now=today()){
  tab('Impacto social',['Campanha','Beneficiados','Horas','Arrecadação','Resultados'],campaigns.map(x=>[x.title,x.people,x.hours,br(+x.amount||0),x.notes]),[26,16,12,18,30])]
  return {stats,alerts,people,timeline,events,calls,required,report:{title:'Painel da Gestão',subtitle:d.term+'   |   '+when(a)+' a '+when(b),tabs}}
 }
+
+export function agenda(board,now=today()){
+ const rows=board.items.filter(x=>x.status!=='Concluído')
+ const list=rows.map(x=>({...x,gap:(Date.parse(x.date)-Date.parse(now))/86400000}))
+ for(const month of months(board.start,board.end)){
+  for(const [m,title,period] of days){
+   if(!month.endsWith('-'+m)||board.items.some(x=>x.kind==='Dia obrigatório'&&x.title===title))continue
+   const date=[board.start,month+'-01'].sort()[1]
+   if(month<now.slice(0,7))continue
+   list.push({id:title,title,kind:'Dia obrigatório',date,period,owner:'Tríade',gap:(Date.parse(date)-Date.parse(now))/86400000})
+  }
+ }
+ return list.sort((a,b)=>a.gap-b.gap)
+}
+export const isReminder=x=>[30,15,7,1,0].includes(x.gap)
