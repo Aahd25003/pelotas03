@@ -1,4 +1,5 @@
 "use client";
+import {Notices} from "./notices";
 import {Gatherings} from "./gatherings";
 import {InstallCard,PushWelcome} from "./mobile";
 import { eligible, validCohort } from "./registration";
@@ -1277,8 +1278,10 @@ export default function App() {
             </section>
           </>
         )}
-        {page === 6 && (
+        {page===13&&<Notices state={state}/>}
+        {page === 6 && admin && (
           <>
+            <Notices history state={state}/>
             <AdminExtra />
             <CloudSetup
               state={state}
