@@ -46,11 +46,17 @@ export function Updates(){
     navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});waiting.postMessage('update03')
   }}><RefreshCw size={15}/>Atualizar</button></div>
 }
-async function pushApi(action,endpoint){
-  const res=await fetch('/push',{method:'POST',headers:{'Content-Type':'application/json','x-capitulo':'03'},body:JSON.stringify({action,endpoint})});
+async function pushApi(action,endpoint,keys){
+  const res=await fetch('/push',{method:'POST',headers:{'Content-Type':'application/json','x-capitulo':'03'},body:JSON.stringify({action,endpoint,keys})});
   if(res.status===429&&action==='test')throw Error('Espera um minuto antes de repetir o teste.');
-  if(!res.ok)throw Error('Não foi possível confirmar os avisos. Verifica a conexão e o cadastro.');
-  return res.json()
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok){
+    const label={401:'Entra de novo com tua conta.',403:'Confere se tua conta está vinculada a um membro ativo.',400:'Inscrição inválida. Tenta ativar novamente.',429:'Limite de aparelhos atingido.',502:'O serviço de notificações não aceitou o teste.',503:'O servidor de avisos está indisponível.'};
+    const expired=[404,410].includes(data.provider);
+    const error=Error((expired?'Inscrição vencida. Toca em Ativar avisos novamente.':label[res.status]||'Falha no servidor.')+' ('+action+' · '+res.status+' · '+(data.code||data.provider||'portal')+')');
+    error.expired=expired;throw error
+  }
+  return data
 }
 export function PushWelcome({member}){
   const [open,show]=useState(false);
@@ -95,7 +101,7 @@ export function PushCard({dismiss}){
       if(!sub||Notification.permission!=='granted'){A(false);throw Error('Verifica a permissão do aparelho e ativa os avisos novamente.')}
       await pushApi('test',sub.endpoint);
       M('Teste aceito pelo serviço. Se não apareceu, confere as notificações do aparelho e o modo Não Perturbe.');
-    }catch(e){M(e.message)}finally{B(false)}
+    }catch(e){if(e.expired)A(false);M(e.message)}finally{B(false)}
   }
   async function toggle(){
     B(true);M('');
@@ -110,12 +116,20 @@ export function PushCard({dismiss}){
       }
       const {key}=await pushApi('key');
       const raw=Uint8Array.from(atob(key.replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0));
+      const current=sub?.options?.applicationServerKey;
+      if(current&&(current.byteLength!==raw.length||new Uint8Array(current).some((b,i)=>raw[i]!==b))){
+        await sub.unsubscribe();sub=null
+      }
       if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw});
-      await pushApi('add',sub.endpoint);A(true);M('Avisos ativados. Enviamos uma notificação de teste.');
+      let result;
+      try{result=await pushApi('add',sub.endpoint,sub.toJSON().keys)}
+      catch(e){if(e.expired)await sub.unsubscribe();throw e}
+      A(true);
+      M(result.existing?'Este aparelho já estava inscrito.':result.provider>=200&&result.provider<300?'Teste aceito pelo serviço de notificações.':'Aparelho registrado. O teste falhou ('+(result.provider||'conexão')+'). Repete o teste em Configurações → Avisos no aparelho.');
     }catch(e){M(e.name==='Error'?e.message:'Confira a permissão de notificações e tente novamente.')}finally{B(false)}
   }
   return <section className={dismiss?'install03':undefined} style={dismiss?{margin:0}:undefined}>
-    <h2>{dismiss?(active?'Avisos ativados':'Quer receber avisos do Capítulo?'):'Avisos no aparelho'}</h2>
+    <h2>{dismiss?(active?'Aparelho registrado':'Quer receber avisos do Capítulo?'):'Avisos no aparelho'}</h2>
     <p>Recebe lembretes diários e avisos de mudanças na agenda, documentos, frequência, cadastro e tesouraria, conforme teu acesso. A tela bloqueada não mostra nomes nem valores.</p>
     {dismiss&&(active||Notification.permission==="denied")?null:ios()&&!installed()?<p>Instala o app e abre pelo ícone para ativar os avisos.</p>:can?<button className="primary" disabled={busy} onClick={toggle}><Bell/>{busy?'Aguarde…':active?'Desativar avisos':'Ativar avisos'}</button>:<p>Este navegador não oferece notificações push.</p>}
     {active&&!dismiss&&<button disabled={busy} onClick={test}>Testar notificações</button>}
