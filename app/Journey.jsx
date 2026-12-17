@@ -28,7 +28,7 @@ export function Journey({m,term,history}){
  <div className="life03">
  <h2>Minha vida DeMolay</h2>
  <div className="duration03">Tempo de Ordem<b>{elapsed(m.joined)}</b></div>
- {rows.map(([Icon,title,value,done])=><div className={'step03'+(done?' done03':'')} key={title}><i><Icon size={17}/></i><b>{title}</b><span>{value}</span></div>)}
+ {rows.map(([Icon,title,value,done])=><div className={'milestone03'+(done?' done03':'')} key={title}><i><Icon size={17}/></i><b>{title}</b><span>{value}</span></div>)}
  {history.length>0&&<details><summary>Histórico capitular</summary>{history.map(h=><p key={h.id}>{br(h.date)} · {h.title}</p>)}</details>}
  </div>
  <div className="collection03">
