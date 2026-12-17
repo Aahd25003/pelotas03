@@ -27,11 +27,35 @@ export function allowedEndpoint(s){
    ['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com','push.services.mozilla.com','wns2-bl2p.notify.windows.com'].includes(u.hostname)&&u.pathname.length>1;
  }catch{return false}
 }
-async function deliver(endpoint,keys){
+// RFC 8291: one short, non-sensitive, encrypted Web Push record.
+const bytes=s=>new TextEncoder().encode(s);
+const join=(...arrays)=>new Uint8Array(arrays.flatMap(a=>Array.from(a)));
+async function derive(input,salt,info,length){
+ const key=await crypto.subtle.importKey('raw',input,'HKDF',false,['deriveBits']);
+ return new Uint8Array(await crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt,info},key,length*8));
+}
+async function payload(client){
+ const ua=base64url.decode(client.p256dh),auth=base64url.decode(client.auth);
+ if(ua.length!==65||ua[0]!==4||auth.length!==16)throw Error('subscription');
+ const curve={name:'ECDH',namedCurve:'P-256'};
+ const peer=await crypto.subtle.importKey('raw',ua,curve,false,[]);
+ const pair=await crypto.subtle.generateKey(curve,true,['deriveBits']);
+ const pub=new Uint8Array(await crypto.subtle.exportKey('raw',pair.publicKey));
+ const shared=await crypto.subtle.deriveBits({name:'ECDH',public:peer},pair.privateKey,256);
+ const ikm=await derive(shared,auth,join(bytes('WebPush: info\0'),ua,pub),32);
+ const salt=crypto.getRandomValues(new Uint8Array(16));
+ const cek=await derive(ikm,salt,bytes('Content-Encoding: aes128gcm\0'),16);
+ const iv=await derive(ikm,salt,bytes('Content-Encoding: nonce\0'),12);
+ const key=await crypto.subtle.importKey('raw',cek,'AES-GCM',false,['encrypt']);
+ const record=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes('03\x02'));
+ return join(salt,[0,0,16,0,65],pub,new Uint8Array(record));
+}
+async function deliver(endpoint,keys,client){
  if(!allowedEndpoint(endpoint))return 410;
  const key=await crypto.subtle.importKey('jwk',keys.jwk,{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
  const jwt=await new SignJWT({}).setProtectedHeader({typ:'JWT',alg:'ES256'}).setSubject('https://pelotas03.pages.dev/').setAudience(new URL(endpoint).origin).setExpirationTime('1h').sign(key);
- const res=await fetch(endpoint,{method:'POST',redirect:'error',headers:{TTL:'14400',Authorization:'vapid t='+jwt+', k='+keys.key},body:new Uint8Array(0),signal:AbortSignal.timeout(6500)});
+ const body=client?await payload(client):undefined;
+ const res=await fetch(endpoint,{method:'POST',redirect:'error',headers:{...(body?{'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream'}:{}),TTL:'14400',Authorization:'vapid t='+jwt+', k='+keys.key},body,signal:AbortSignal.timeout(6500)});
  return res.status;
 }
 export function due(d,member,day){
@@ -49,12 +73,15 @@ export async function pushRoute(req,env){
  const d=JSON.parse((await db.prepare('SELECT data FROM chapter WHERE id=1').first()).data);
  const link=d.access.find(x=>x.userId===u.userId)||d.access.find(x=>!x.userId&&u.email.endsWith('@gmail.com')&&x.email.toLowerCase()===u.email);
  if(!link||!d.members.some(m=>m.id===link.member&&m.status==='Ativo'))return reply({},403);
- const {action,endpoint}=await req.json();
+ const {action,endpoint,keys:provided}=await req.json();
+ const client=provided?{p256dh:provided.p256dh,auth:provided.auth}:null;
+ if(client&&(!/^[A-Za-z0-9_-]{87}$/.test(client.p256dh)||!/^[A-Za-z0-9_-]{22}$/.test(client.auth)))return reply({},400);
+ if(!secret||secret.length!==64)return reply({code:'config'},503);
  await setup(db);
  if(action==='key')return reply({key:(await credentials(env)).key});
  if(!allowedEndpoint(endpoint))return reply({},400);
  const id=await deviceId(endpoint);
- const prior=await db.prepare('SELECT member,checked FROM p03_devices WHERE id=?').bind(id).first();
+ const prior=await db.prepare('SELECT member,checked,sealed FROM p03_devices WHERE id=?').bind(id).first();
  if(action==='status')return reply({active:prior?.member===link.member});
  if(action==='test'){
    if(prior?.member!==link.member)return reply({},403);
@@ -62,9 +89,9 @@ export async function pushRoute(req,env){
    const now=Date.now();
    const claim=await db.prepare('INSERT INTO p03_tests VALUES(?,?) ON CONFLICT(id) DO UPDATE SET at=excluded.at WHERE at<?').bind(id,now,now-60000).run();
    if(!claim.meta.changes)return reply({},429);
-   const status=await deliver(endpoint,await credentials(env));
+   const status=await deliver(endpoint,await credentials(env),(await unseal(secret,prior.sealed)).client).catch(()=>0);
    if(status===404||status===410)await db.prepare('DELETE FROM p03_devices WHERE id=? AND member=?').bind(id,link.member).run();
-   return reply({},status>=200&&status<300?200:502);
+   return reply({provider:status},status>=200&&status<300?200:502);
  }
  if(action==='remove'){
    await db.prepare('DELETE FROM p03_devices WHERE id=? AND member=?').bind(id,link.member).run();return reply({active:false});
@@ -72,12 +99,17 @@ export async function pushRoute(req,env){
  if(action!=='add')return reply({},400);
  const count=await db.prepare('SELECT count(*) AS total FROM p03_devices WHERE member=?').bind(link.member).first();
  if(!prior&&count.total>=5)return reply({},429);
- if(prior?.member===link.member)return reply({active:true});
+ if(prior?.member===link.member&&(await unseal(secret,prior.sealed)).client)return reply({active:true,existing:true});
+ if(client)try{await crypto.subtle.importKey('raw',base64url.decode(client.p256dh),{name:'ECDH',namedCurve:'P-256'},false,[])}catch{return reply({},400)}
  const keys=await credentials(env);
- const status=await deliver(endpoint,keys);
- if(status<200||status>=300)return reply({},502);
- await db.prepare('INSERT OR REPLACE INTO p03_devices(id,member,sealed) VALUES(?,?,?)').bind(id,link.member,await seal(secret,{endpoint,user:link.id})).run();
- return reply({active:true});
+
+ await db.prepare('INSERT OR REPLACE INTO p03_devices(id,member,sealed) VALUES(?,?,?)').bind(id,link.member,await seal(secret,{endpoint,user:link.id,client})).run();
+ const provider=await deliver(endpoint,keys,client).catch(()=>0);
+ if(provider===404||provider===410){
+   await db.prepare('DELETE FROM p03_devices WHERE id=? AND member=?').bind(id,link.member).run();
+   return reply({provider},502);
+ }
+ return reply({active:true,provider});
 }
 export async function daily(env,now=Date.now(),day=today()){
  const db=env.DB;
@@ -93,9 +125,9 @@ export async function daily(env,now=Date.now(),day=today()){
    const claim=await db.prepare('UPDATE p03_devices SET checked=? WHERE id=? AND last<>? AND checked<?').bind(now,row.id,day,now-600000).run();
    if(!claim.meta.changes)continue;
    try{
-     const {endpoint,user}=await unseal(env.AI_CONFIG_KEY,row.sealed);
+     const {endpoint,user,client}=await unseal(env.AI_CONFIG_KEY,row.sealed);
      const valid=d.members.some(m=>m.id===row.member&&m.status==='Ativo')&&d.access.some(a=>a.id===user&&a.member===row.member);
-     const status=!valid?410:due(d,row.member,day)?await deliver(endpoint,keys):204;
+     const status=!valid?410:due(d,row.member,day)?await deliver(endpoint,keys,client):204;
      if([404,410].includes(status))await db.prepare('DELETE FROM p03_devices WHERE id=?').bind(row.id).run();
      else if(status>=200&&status<300)await db.prepare('UPDATE p03_devices SET last=? WHERE id=?').bind(day,row.id).run();
      else errors++;
@@ -151,10 +183,10 @@ export async function broadcast(env,d,targets,campaign){
  if(campaign)await db.prepare('CREATE TABLE IF NOT EXISTS p03_sent(campaign TEXT,device TEXT,PRIMARY KEY(campaign,device))').run();
  for(let i=0;i<devices.length;i+=6)await Promise.all(devices.slice(i,i+6).map(async row=>{
    try{
-    const {endpoint,user}=await unseal(env.AI_CONFIG_KEY,row.sealed);
+    const {endpoint,user,client}=await unseal(env.AI_CONFIG_KEY,row.sealed);
     if(!targets.has(user)||!d.access.some(a=>a.id===user&&a.member===row.member)||!d.members.some(m=>m.id===row.member&&m.status==='Ativo')){stats.skipped++;return}
     if(campaign&&!(await db.prepare('INSERT OR IGNORE INTO p03_sent VALUES(?,?)').bind(campaign,row.id).run()).meta.changes){stats.skipped++;return}
-    const s=await deliver(endpoint,keys);
+    const s=await deliver(endpoint,keys,client);
     if(s===410||s===404){stats.expired++;await db.prepare('DELETE FROM p03_devices WHERE id=? AND sealed=?').bind(row.id,row.sealed).run()}
     else if(s>=200&&s<300)stats.accepted++;
     else stats.failed++;
