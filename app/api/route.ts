@@ -148,8 +148,8 @@ export async function handle(req,env,u) {
     let stats;
     try{
       const message=visible?{id,title,text}:{id,title:"Capítulo Pelotas nº 03",text:"Novo aviso da administração. Abre o portal para ler."};
-      const {accepted,expired,failed}=await broadcast(env,d,targets,null,message);
-      stats={accepted,expired,failed};
+      const {accepted,expired,failed,errors}=await broadcast(env,d,targets,null,message);
+      stats={accepted,expired,failed,errors:[...new Set(errors||[])]};
     }catch{stats={unknown:true}}
     stats.accounts=targets.size;
     await db.prepare("UPDATE p03_notices SET result=? WHERE id=?").bind(JSON.stringify(stats),id).run();
