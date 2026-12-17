@@ -31,5 +31,10 @@ export default {
  return env.ASSETS.fetch(req);
  }catch{return Response.json({error:'Serviço indisponível. Tente novamente.'},{status:503})}
  },
- async scheduled(_,env){await ensureWeekly(env.DB)}
+ async scheduled(_,env){
+   // Always attempt both tasks, even if one service is unavailable.
+   const results=await Promise.allSettled([ensureWeekly(env.DB),daily(env)]);
+   for(const result of results)if(result.status==="rejected")throw result.reason;
+   if((await results[1].value.json()).status==="retry")throw Error("Falha ao entregar lembretes");
+ }
 }
