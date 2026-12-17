@@ -131,6 +131,50 @@ function Counter({ value }) {
   }, [value]);
   return n;
 }
+function AdminAccounts({email}){
+  const [admins,setAdmins]=useState(null),[input,setInput]=useState(""),
+    [busy,setBusy]=useState(false),[message,setMessage]=useState("");
+  async function change(action,target){
+    if(busy)return;
+    if(action){
+      const text=action==="add"?
+        "Conceder acesso administrativo completo a "+target+"? Essa conta Google poderá consultar dados pessoais, editar o caixa e baixar backups.":
+        "Remover o acesso administrativo de "+target+"? Os demais cargos e o cadastro serão preservados.";
+      if(!window.confirm(text))return;
+    }
+    setBusy(true);setMessage("");
+    try{
+      const result=await fetch("/api?administrators",action?{
+        method:"POST",headers:{"Content-Type":"application/json","x-capitulo":"03"},
+        body:JSON.stringify({action,email:target,confirm:target})
+      }:{cache:"no-store"});
+      const data=await result.json();
+      if(!result.ok||!Array.isArray(data.admins))throw Error(data.error||"Não foi possível consultar os acessos.");
+      setAdmins(data.admins);
+      if(action){
+        setInput("");
+        setMessage(action==="add"?"Acesso concedido. Entre com a conta Google indicada.":"Acesso administrativo removido.");
+      }
+    }catch(e){setMessage(e.message)}
+    finally{setBusy(false)}
+  }
+  useEffect(()=>{change()},[]);
+  return <section>
+    <header><h2>Administradores</h2><button className="soft" disabled={busy} onClick={()=>change()}>Atualizar lista</button></header>
+    <div className="row"><ShieldCheck/><div className="grow"><b>{email}</b><small>Conta principal · protegida</small></div></div>
+    <p>Somente a conta principal pode gerenciar esta lista. O acesso é independente do cargo e do cadastro de membro. Remova-o aqui quando precisar encerrar a permissão.</p>
+    <form className="plain" onSubmit={e=>{e.preventDefault();change("add",input.trim().toLowerCase())}}>
+      <label>E-mail da conta Google<input type="email" required maxLength={254} autoComplete="off" placeholder="nome@gmail.com" value={input} onChange={e=>setInput(e.target.value)}/></label>
+      <button className="primary" disabled={busy||!admins||!input.trim()}><ShieldCheck/>Adicionar administrador</button>
+    </form>
+    {message&&<p role="status">{message}</p>}
+    {admins?.length===0&&<p>Nenhum administrador adicional.</p>}
+    {admins?.map(a=><div className="row" key={a.email}>
+      <div className="grow"><b>{a.email}</b><small>Desde {new Date(a.granted).toLocaleDateString("pt-BR",{timeZone:"America/Sao_Paulo"})}</small></div>
+      <button className="discard03" disabled={busy} onClick={()=>change("remove",a.email)}>Remover acesso</button>
+    </div>)}
+  </section>
+}
 export default function App() {
   const [clock, setClock] = useState(Date.now);
   useEffect(() => {
@@ -1290,6 +1334,7 @@ export default function App() {
         {page===13&&<Notices state={state}/>}
         {page === 6 && admin && (
           <>
+            {state.manageAdmins&&<AdminAccounts email={email}/>}
             <PinEditor pin={d.featured} run={run} busy={busy}/>
             <Notices history state={state}/>
             <AdminExtra />
