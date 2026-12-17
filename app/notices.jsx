@@ -2,7 +2,7 @@ import {useState,useEffect,useRef} from 'react';
 import {Bell,Send} from 'lucide-react';
 function summary(s){
  if(!s||s.unknown)return 'Registrado no portal. Resultado do envio indisponível.';
- return 'Contas no portal · '+s.accounts+'   |   Aparelhos com envio aceito · '+s.accepted+'   |   Falhas · '+s.failed+'   |   Inscrições vencidas · '+s.expired;
+ return 'Contas no portal · '+s.accounts+'   |   Aparelhos com envio aceito · '+s.accepted+'   |   Falhas · '+s.failed+'   |   Inscrições vencidas · '+s.expired+(s.errors?.length?' · '+s.errors.join(', '):'');
 }
 export function Notices({state,history=false}){
  const [items,set]=useState([]),[draft,D]=useState(null),[review,R]=useState(false),[msg,M]=useState(''),[busy,B]=useState(false),lock=useRef(false);

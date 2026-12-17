@@ -46,8 +46,8 @@ export function Updates(){
     navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true});waiting.postMessage('update03')
   }}><RefreshCw size={15}/>Atualizar</button></div>
 }
-async function pushApi(action,endpoint,keys){
-  const res=await fetch('/push',{method:'POST',headers:{'Content-Type':'application/json','x-capitulo':'03'},body:JSON.stringify({action,endpoint,keys})});
+async function pushApi(action,endpoint,keys,receipt){
+  const res=await fetch('/push',{method:'POST',headers:{'Content-Type':'application/json','x-capitulo':'03'},body:JSON.stringify({action,endpoint,keys,receipt})});
   if(res.status===429&&action==='test')throw Error('Espera um minuto antes de repetir o teste.');
   const data=await res.json().catch(()=>({}));
   if(!res.ok){
@@ -110,8 +110,19 @@ export function PushCard({dismiss}){
     try{
       const sub=await (await navigator.serviceWorker.ready).pushManager.getSubscription();
       if(!sub||Notification.permission!=='granted'){A(false);throw Error('Verifica a permissão do aparelho e ativa os avisos novamente.')}
-      try{await pushApi('test',sub.endpoint)}catch(e){if(e.expired)await sub.unsubscribe().catch(()=>{});throw e}
-      M('Teste aceito pelo serviço. Se não apareceu, confere as notificações do aparelho e o modo Não Perturbe.');
+      const receipt=crypto.randomUUID();
+      let finish,timer;
+      const arrived=new Promise(resolve=>{finish=resolve});
+      const received=e=>{if(e.data?.receipt===receipt)finish(e.data.shown?'shown':'blocked')};
+      navigator.serviceWorker.addEventListener('message',received);
+      try{
+        await pushApi('test',sub.endpoint,deviceKeys(sub),receipt);
+        M('Envio aceito. Aguardando confirmação deste aparelho…');
+        timer=setTimeout(()=>finish('timeout'),12000);
+        const result=await arrived;
+        M(result==='shown'?'O app recebeu o teste e pediu ao sistema para mostrar o aviso. Se não apareceu, confere os banners, o som e o modo Não Perturbe.':result==='blocked'?'O teste chegou, mas o aparelho bloqueou a exibição. Confere as permissões de notificação.':'O serviço aceitou o envio, mas o app não confirmou a chegada em 12 segundos. Confere a conexão e as notificações do navegador. Se persistir, desativa e ativa os avisos novamente.');
+      }catch(e){if(e.expired)await sub.unsubscribe().catch(()=>{});throw e}
+      finally{clearTimeout(timer);navigator.serviceWorker.removeEventListener('message',received)}
     }catch(e){if(e.expired)A(false);M(e.message)}finally{B(false)}
   }
   async function toggle(){
@@ -147,7 +158,7 @@ export function PushCard({dismiss}){
   }
   return <section className={dismiss?'install03':undefined} style={dismiss?{margin:0}:undefined}>
     <h2>{dismiss?(active?'Aparelho registrado':'Quer receber avisos do Capítulo?'):'Avisos no aparelho'}</h2>
-    <p>Recebe lembretes diários e avisos de mudanças na agenda, documentos, frequência, cadastro e tesouraria, conforme teu acesso. A tela bloqueada não mostra nomes nem valores.</p>
+    <p>Recebe lembretes diários e avisos de mudanças na agenda, documentos, frequência, cadastro e tesouraria, conforme teu acesso. A administração pode optar por exibir o texto dos comunicados no aparelho.</p>
     {dismiss&&(active||Notification.permission==="denied")?null:ios()&&!installed()?<p>Instala o app e abre pelo ícone para ativar os avisos.</p>:can?<button className="primary" disabled={busy} onClick={toggle}><Bell/>{busy?'Aguarde…':active?'Desativar avisos':'Ativar avisos'}</button>:<p>Este navegador não oferece notificações push.</p>}
     {active&&!dismiss&&<button disabled={busy} onClick={test}>Testar notificações</button>}
     {msg&&<p role="status">{msg}</p>}
