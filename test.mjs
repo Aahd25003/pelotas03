@@ -1,3 +1,4 @@
+import {tag} from './credentials.js';
 import assert from 'node:assert/strict';
 import {generateKeyPair,SignJWT} from 'jose';
 import {auth,identity} from './auth.js';
@@ -599,6 +600,9 @@ import {agenda,isReminder} from './app/council.js'
  const cookieOf=res=>res.headers.getSetCookie()[0].split(';')[0];
  const email='sample03@example.org',password=crypto.randomUUID(),second=crypto.randomUUID();
  const local={...cfg,GOOGLE_CLIENT_ID:null,APPLE_SERVICE_ID:null,BREVO_API_KEY:'mock',MAIL_FROM:'test@example.org'};
+ const marker=await tag(local,"email:"+email);
+ assert.equal(marker.length,43);
+ assert.notEqual(marker,await tag(local,"email:other@example.org"));
  const call=(path,data)=>auth(req('/auth/'+path,'',{email,...data}),local);
  const mail=async()=>{
    const saved=globalThis.fetch;

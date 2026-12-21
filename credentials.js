@@ -40,7 +40,7 @@ async function derive(env,label){
 }
 export async function tag(env,value){
  const key=await cryptoAPI.importKey("raw",await derive(env,"index"),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
- return base64url.encode(await cryptoAPI.sign("HMAC",key,bytes(value)));
+ return base64url.encode(new Uint8Array(await cryptoAPI.sign("HMAC",key,bytes(value))));
 }
 export async function seal(env,email,uid){
  return new EncryptJWT({email,sub:uid}).setProtectedHeader({alg:"dir",enc:"A256GCM"}).encrypt(await derive(env,"address"));
