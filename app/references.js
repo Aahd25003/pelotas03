@@ -1,7 +1,7 @@
 export function supported(answer, sources) {
   const refs = [...answer.matchAll(/\[(\d+)\]/g)].map((x) => Number(x[1]));
-  const articles = [...answer.matchAll(/\bart(?:igo)?s?\.?\s*(\d+)/gi)].map(
-    (x) => Number(x[1]),
+  const articles = [...answer.matchAll(/\bart(?:igo)?s?\.?\s*(\d+(?:-[a-z]\b)?)/gi)].map(
+    (x) => x[1].toUpperCase(),
   );
   if (!sources.length) return !refs.length && !articles.length;
   return (
@@ -13,7 +13,7 @@ export function supported(answer, sources) {
 export function extractAnswer(sources) {
   if (!sources.length) return "";
   const first = sources[0];
-  let s = first.excerpt.replace(/^Art(?:igo|\.)\s*\d+[º°.]?\.?\s*/i, "");
+  let s = first.excerpt.replace(/^Art(?:igo|\.)\s*\d+(?:-[A-Z])?[º°.]?\.?\s*/i, "");
   if (s.length > 430) {
     const end = s.slice(0, 430).lastIndexOf(". ");
     s =

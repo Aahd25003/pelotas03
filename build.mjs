@@ -3,7 +3,11 @@ import fs from 'node:fs';
 fs.rmSync('dist',{recursive:true,force:true});
 fs.cpSync('public','dist',{recursive:true});
 await build({entryPoints:['main.jsx'],bundle:true,minify:true,jsx:'automatic',external:['/*.svg','/*.png','/*.jpeg','/*.woff2'],outfile:'dist/portal.js'});
-await build({entryPoints:['worker.js'],bundle:true,minify:true,format:'esm',outfile:'dist/_worker.js'});
+// Never distribute the local drafts with the browser bundle or public repository.
+const localFile = 'app/api/minutas.private.json';
+const drafts = fs.existsSync(localFile) ? JSON.parse(fs.readFileSync(localFile,'utf8')) : [];
+if (!drafts.length) console.warn('Sem minutas privadas. Consulta limitada às normas nacionais e aos documentos adicionais.');
+await build({define:{__LOCAL_DRAFTS__:JSON.stringify(drafts)},entryPoints:['worker.js'],bundle:true,minify:true,format:'esm',outfile:'dist/_worker.js'});
 
 import {createHash} from 'node:crypto';
 const release=createHash('sha256');

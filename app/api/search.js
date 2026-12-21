@@ -31,15 +31,18 @@ export function lookup(question, books, scope) {
       ),
     ];
   if (q.includes("segundo conselheiro")) terms.push("segundo");
-  const article = q.match(/(?:artigo|art) 0*(\d+)/)?.[1],
+  const article = question.match(/\bart(?:igo)?\.?\s*0*(\d+(?:\s*[-–]\s*[a-z]\b)?)/i)?.[1].replace(/\s/g,"").replace("–","-").toUpperCase(),
+    requested = [/\bregimento\b/, /\bestatuto\b/, /regulamento geral|norma nacional/].map(r=>r.test(q)),
+    single = requested.filter(Boolean).length === 1 ? requested.indexOf(true) : -1,
     hits = [];
   for (const b of books) {
     if (scope !== "Todas" && scope !== b.scope) continue;
+    if (single >= 0 && ![/regimento/i.test(b.name), /estatuto/i.test(b.name), b.scope === "Brasil"][single]) continue;
     let parts = cache.get(b);
     if (!parts) {
       parts = b.text
         .replace(/\r/g, "")
-        .split(/(?=(?:^|\n)\s*Art(?:igo|\.)\s*\d+)/im);
+        .split(/(?=^[ \t]*(?:Art(?:igo|\.)\s*\d+|Anexo I$))/im);
       cache.set(b, parts);
     }
     let index = indices.get(b);
@@ -49,7 +52,7 @@ export function lookup(question, books, scope) {
     }
     let n = 0;
     for (let part of parts) {
-      const title = part.trim().match(/^Art(?:igo|\.)\s*0*(\d+)/i)?.[1];
+      const title = part.trim().match(/^Art(?:igo|\.)\s*0*(\d+(?:-[A-Z])?)/i)?.[1]?.toUpperCase();
       if (article && title !== article) continue;
       const body = part.replace(/\s+/g, " ").trim();
       if (body.length < 10) continue;
@@ -58,25 +61,30 @@ export function lookup(question, books, scope) {
           words = index.get(excerpt) || norm(excerpt).split(" ").map(stem);
         if (!index.has(excerpt)) index.set(excerpt, words);
         const matches = terms.filter((w) => words.includes(w));
+        const office = q.match(/(mestre|primeiro|segundo) conselheiro/)?.[1];
         const intent =
+          (/regimento/i.test(b.name) && office && /dever|atribuic|funcao|funcoes|responsabilidade|faz /.test(q) &&
+            title === {mestre:"15",primeiro:"16",segundo:"17"}[office]) ||
+          (/estatuto/i.test(b.name) && q.includes("assembleia") && q.includes("convoc") && title === "34") ||
+          (/regimento/i.test(b.name) && /tesoureiro/.test(q) && /eleicao|candidat|requisito/.test(q) && title === "44-A") ||
           (/reuniao|reunioes/.test(q) &&
             /hora|quando|dia da semana/.test(q) &&
-            b.name === "Novo Regimento Interno" &&
+            /regimento interno/i.test(b.name) &&
             title === "6") ||
           (q.includes("administracao") &&
             /parte|compoe/.test(q) &&
-            b.name === "Novo Regimento Interno" &&
+            /regimento interno/i.test(b.name) &&
             title === "34") ||
           (q.includes("calendario") &&
             q.includes("public") &&
-            b.name === "Novo Regimento Interno" &&
+            /regimento interno/i.test(b.name) &&
             title === "56") ||
           (q.includes("escrivao") &&
             /nome|indica/.test(q) &&
             b.scope === "Brasil" &&
             title === "169");
         const score =
-          (intent ? 50 : 0) +
+          (intent ? 50 : 0) - j/1100 +
           (/castelo|escudeiro/i.test(excerpt) && !/castelo|escudeiro/.test(q)
             ? -12
             : 0) +

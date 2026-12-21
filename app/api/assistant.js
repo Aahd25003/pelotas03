@@ -1,7 +1,8 @@
 import { directAnswer } from "../references.js";
 import { configure, infer } from "./cloud";
 import { lookup } from "./search";
-import defaults from "./books.json";
+import books2026 from "./books.json";
+const defaults = [...books2026.filter(b => b.scope === "Brasil"), ...__LOCAL_DRAFTS__];
 export async function library(db) {
   const { results } = await db.prepare("SELECT id,scope,name FROM rules").all();
   return [
@@ -59,8 +60,8 @@ export async function assist(db, role, body, secret) {
   ];
   const sources = lookup(
     question,
-    books.filter((b) => ["Capítulo", "Brasil"].includes(b.scope)),
-    scope,
+    books.filter(b => b.scope === "Brasil" || (b.scope === "Capítulo" && (defaults.includes(b) || !/estatuto|regimento/i.test(b.name)))),
+    "Todas",
   );
   const answer = directAnswer(question, sources);
   if (answer)
@@ -75,7 +76,7 @@ export async function assist(db, role, body, secret) {
       direct: true,
       sources,
       answer:
-        "Não encontrei esse artigo nas fontes selecionadas. Confere o número e o documento.",
+        "Não encontrei esse artigo nos documentos disponíveis. Confere o número e o documento.",
     });
   return Response.json(await infer(db, secret, body, sources));
 }

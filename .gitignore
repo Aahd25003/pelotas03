@@ -6,3 +6,6 @@ dist/
 *.sqlite*
 *.db
 backups/
+
+# Minutas locais, somente para o Worker
+app/api/minutas.private.json
