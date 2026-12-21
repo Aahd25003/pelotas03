@@ -69,9 +69,10 @@ export async function auth(req,env,keys=remote,applePublic=appleKeys){
      const proof=await tag(env,index+':'+code);
      await db.prepare("DELETE FROM mail_codes WHERE expires<=?").bind(now).run();
      await db.prepare("INSERT OR REPLACE INTO mail_codes VALUES(?,?,?)").bind(index,proof,now+600000).run();
-     if(!await sendCode(env,email,code).catch(()=>false)){
+     const delivery=await sendCode(env,email,code).catch(()=>'REDE');
+     if(delivery!==true){
        await db.prepare("DELETE FROM mail_codes WHERE proof=?").bind(proof).run();
-       return reply({error:'Falha ao enviar o código. Tenta mais tarde.'},503);
+       return reply({error:'Falha ao enviar o código. Tenta mais tarde. Ref. '+delivery},503);
      }
      return reply({ok:true});
    }

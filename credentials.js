@@ -49,10 +49,13 @@ export async function unseal(env,data,uid){
  return (await jwtDecrypt(data,await derive(env,"address"),{subject:uid,keyManagementAlgorithms:["dir"],contentEncryptionAlgorithms:["A256GCM"]})).payload.email;
 }
 export async function sendCode(env,email,code){
- const res=await fetch("https://api.brevo.com/v3/smtp/email",{method:"POST",redirect:"error",
+ const res=await fetch("https://api.brevo.com/v3/smtp/email",{method:"POST",redirect:"manual",
  headers:{"api-key":env.BREVO_API_KEY,"Content-Type":"application/json"},
  body:JSON.stringify({sender:{name:"Capítulo Pelotas nº 03",email:env.MAIL_FROM},to:[{email}],
  subject:"Confirmação de acesso ao Capítulo Pelotas nº 03",
  textContent:"Teu código para criar ou redefinir a senha é "+code+". Vale por 10 minutos. Não compartilhe o código. Se não pediu, ignore este e-mail."})});
- return res.ok;
+ if(res.ok)return true;
+ const detail=await res.json().catch(()=>({}));
+ if(/unrecognised IP|unauthorized IP|unrecognized IP/i.test(detail.message))return "IP";
+ return String(res.status);
 }
