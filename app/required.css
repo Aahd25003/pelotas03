@@ -1,0 +1,32 @@
+.rd03{min-width:0;overflow-wrap:anywhere}
+.rd03 .rdHead,.rdTop,.rdTools,.rdTools>div,.rdMeta,.rdMeta span,.rdBadge{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rdHead,.rdTop,.rdTools{justify-content:space-between}
+.rd03 .rdHead{background:linear-gradient(115deg,#10263f,#164868);padding:clamp(17px,4cqw,32px);border-radius:17px;color:#e0ebf5;gap:18px}
+.rdHead small,.rdMonth{font-size:11px;letter-spacing:1.3px;font-weight:800;text-transform:uppercase}
+.rdHead small{color:#f2cf8c}
+.gc03 .rdHead h2{color:white;font-size:clamp(22px,4cqw,30px);margin:5px 0}
+.rdMeter{flex:1 1 170px;max-width:260px}
+.rdHead .rdMeter progress{margin:10px 0 0}
+.rdTools{margin:20px 0}
+.rd03 .rdTools button,.rd03 .rdTools select{border:1px solid var(--gc);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--gcink);min-height:42px;max-width:100%}
+.rd03 .rdTools button[aria-pressed=true]{background:var(--gcink);color:var(--gcsoft)}
+.rdCard{border:1px solid var(--gc);border-radius:16px;padding:clamp(14px,3cqw,24px);margin:12px 0;line-height:1.5}
+.rdCard .rdMonth,.rdCard strong{color:var(--gcaccent)}
+.gc03 .rdCard h3{font-size:19px;margin:10px 0 1px;color:var(--gcink)}
+.rdCard p{margin:6px 0 12px}
+.rdBadge{background:var(--gcsoft);padding:5px 10px;border-radius:20px;font-size:12px;font-weight:700}
+.rd03 .rdDone{background:#d7f3e6;color:#13573d}
+.rd03 .rdAttention{background:#fff0cc;color:#744405}
+.rdNote{padding:10px;border-radius:9px}
+.rdMeta{border-top:1px solid var(--gc);padding-top:12px;gap:10px 22px;font-size:13px}
+.rdMeta svg,.rdBadge svg{width:16px;height:16px}
+.rd03 .rdEdit{color:var(--gcink);background:var(--gcsoft);margin-top:14px;min-height:42px;justify-content:space-between}
+.rd03 summary{cursor:pointer;font-weight:700;padding:14px 0}
+.rdOther{border-top:1px solid var(--gc)}
+.rd03 .gcForm input,.rd03 .gcForm select,.rd03 .gcForm label{width:100%;min-width:0;max-width:100%}
+@container(max-width:540px){.rd03 .rdEdit,.rd03 .rdTools select,.rdMeter{width:100%;max-width:none}.rd03 .rdTools>div{gap:5px}.rd03 .rdTools button{padding:8px}.rd03 .rdHead{display:grid;grid-template-columns:minmax(0,1fr)}}
+.gc03 .rdCard strong{float:none;display:block;font-size:14px}
+.dark .gc03 section.rd03{background:#102338}
+.dark .rd03 .rdCard,.dark .rd03 .rdTools select{background:#142d46}
+.rd03 .gcForm,.rd03 .gcForm>*{min-width:0;max-width:100%}
+.rd03 .gcForm textarea{min-width:0;width:100%}

@@ -1,7 +1,8 @@
 import {Desk,symbols} from './Desk.jsx';
 import {useState,useEffect} from 'react'
 import {today,when,br} from './core.js'
-import {days,summary,months,rate,pct,offices} from './council.js'
+import {RequiredDays} from "./RequiredDays.jsx"
+import {summary,months,rate,pct,offices} from './council.js'
 import {Exports} from './archive.jsx'
 import {wordFile} from './documents.js'
 import './council.css'
@@ -18,18 +19,21 @@ async function request(body){
 function Bars({rows}){
  return <div>{rows.map(([name,v],i)=><div className="gcBar" key={i}><span>{name}</span><meter aria-label={name} value={v||0} min="0" max="100"/><b>{pct(v)}</b></div>)}</div>
 }
-function Editor({rec,d,save,close,busy}){
+function Editor({rec,d,save,close,busy,b}){
+ const [date,setDate]=useState(rec.date||''),[event,setEvent]=useState(rec.event||'')
+ const linked=d.events.find(x=>x.id===event)
  const [kind,K]=useState(rec.kind),day=kind==='Dia obrigatório',social=kind==='Filantropia'
  return <form className="gcForm" onSubmit={e=>{e.preventDefault();let v=fields(e);save({...v,id:rec.id||crypto.randomUUID(),kind,title:day?rec.title:v.title.trim()})}}>
  <h2>{day?rec.title:rec.id?'Editar registro':'Novo registro'}</h2>
  {!day&&(!social||!rec.id)&&<label>Categoria<select value={kind} onChange={e=>K(e.target.value)}>{kinds.slice(0,rec.id?6:7).map(k=><option key={k}>{k}</option>)}</select></label>}
  {!day&&<label>Nome<input required maxLength={120} name="title" defaultValue={rec.title}/></label>}
  <label>Responsável<select name="owner" defaultValue={rec.owner}><option>Tríade</option>{offices.map(o=><option key={o}>{o}</option>)}</select></label>
- <label>Data ou prazo<input type="date" required name="date" defaultValue={rec.date||today()}/></label>
+ {day?<label>Data da atividade<input type="date" name="date" required min={b.start} max={b.end} value={date} onChange={e=>setDate(e.target.value)}/></label>:<label>Data ou prazo<input type="date" required name="date" defaultValue={rec.date||today()}/></label>}
  <label>Situação<select name="status" defaultValue={rec.status}>{statuses.map(x=><option key={x}>{x}</option>)}</select></label>
  {kind==='Meta'&&<label>Progresso (%)<input type="number" min="0" max="100" name="progress" defaultValue={rec.progress||0}/></label>}
  {social&&[['people','Pessoas beneficiadas'],['hours','Horas voluntárias'],['amount','Arrecadação (R$)']].map(([k,t])=><label key={k}>{t}<input type="number" min="0" step={k==='people'?1:0.01} name={k} defaultValue={rec[k]}/></label>)}
- {[['event','Evento',d.events],['list','Chamada',d.lists]].map(([k,t,arr])=><label key={k}>{t}<select name={k} defaultValue={rec[k]}><option value="">Sem vínculo</option>{arr.map(x=><option key={x.id} value={x.id}>{when(x.date)} · {x.name}</option>)}</select></label>)}
+ {[['event','Evento',d.events],['list','Chamada',d.lists]].map(([k,t,arr])=><label key={k}>{t}<select name={k} defaultValue={rec[k]} onChange={k==="event"?e=>setEvent(e.target.value):undefined}><option value="">Sem vínculo</option>{arr.map(x=><option key={x.id} value={x.id}>{when(x.date)} · {x.name}</option>)}</select></label>)}
+ {day&&linked?.date&&linked.date!==date&&<div className="gcWide">{linked.date>=b.start&&linked.date<=b.end?<button type="button" onClick={()=>setDate(linked.date)}>Usar data do evento · {when(linked.date)}</button>:'A data do evento está fora desta gestão.'}</div>}
  <label className="gcWide">Resultados, próximos passos e links de comprovação<textarea name="notes" rows={3} maxLength={2400} defaultValue={rec.notes}/></label>
  <div className="gcActions"><button disabled={busy} className="primary">Salvar</button><button type="button" onClick={close}>Cancelar</button></div>
  </form>
@@ -61,7 +65,7 @@ export function Council({d,go,initialTab=0}){
  const people=all.people.filter(x=>(!grade||grade===x.grade)&&(!cohort||cohort===x.cohort))
  const trend=all.timeline.map(([m])=>[when(m),rate(all.calls.filter(l=>l.date.startsWith(m)).flatMap(l=>people.map(p=>l.marks[p.id]).filter(Boolean)))])
  const contact=(x)=><button onClick={()=>{jump(3);F({kind:'Acompanhamento',title:'Contato · '+x.name})}}>Acompanhar</button>
- const editor=edit&&<Editor key={edit.id||edit.title||edit.kind} rec={edit} d={d} save={save} busy={busy} close={()=>F(null)}/>
+ const editor=edit&&<Editor key={edit.id||edit.title||edit.kind} rec={edit} b={b} d={d} save={save} busy={busy} close={()=>F(null)}/>
  async function word(){
  try{const r=await fetch('/logo.jpeg');if(!r.ok)throw Error()
  const text=[report.subtitle,...report.tabs.flatMap(t=>['',t.name,t.cols.join('  ·  '),...t.rows.map(row=>row.join('  ·  '))])].join('\n')
@@ -81,14 +85,7 @@ export function Council({d,go,initialTab=0}){
  <label>Turma<select value={cohort} onChange={e=>C(e.target.value)}><option value="">Todas</option>{[...new Set(active.map(x=>x.cohort))].map(x=><option key={x}>{x}</option>)}</select></label></div><p>Presenças divididas pelo total de marcações, incluindo justificadas. Chamadas futuras ficam de fora.</p>
  <details><summary>Frequência por mês e por reunião</summary><Bars rows={trend}/><h2>Por reunião</h2><Bars rows={all.calls.map(l=>[when(l.date)+' · '+l.name,rate(people.map(m=>l.marks[m.id]).filter(Boolean))])}/></details>
  <h2>Por membro</h2><Bars rows={people.map(p=>[p.name,pctValue(p)])}/></section></>}
- {tab===2&&<section><h2>Dias obrigatórios</h2><p>Avisos para aparelhos inscritos com 30, 15, 7 e 1 dia de antecedência e no próprio dia. Sem data planejada, a referência é a abertura do mês. <button onClick={()=>go(12)}>Configurar avisos</button></p><p>Comunique a todos os membros. Justificativas de ausência dependem do Conselho Consultivo. Confirme a divisão do Dia dos Pais com a próxima gestão.</p>
- <a href="https://www.gcemg.org.br/wp-content/uploads/2026/01/Vade-Mecum-DeMolay.pdf#page=93" target="_blank" rel="noreferrer">Regulamento Geral · arts. 216 a 224</a>
- {days.slice().sort((x,y)=>((+x[0]-Number(b.start.slice(5,7))+12)%12)-((+y[0]-Number(b.start.slice(5,7))+12)%12)).map(([m,t,p,desc])=>{
- const x=b.items.find(y=>y.kind==='Dia obrigatório'&&y.title===t)
- const gap=x?(Date.parse(x.date)-Date.parse(now))/86400000:null
- return <div className="gcItem" key={t}><div className="gcLine"><b>{t}</b><span>{x?.status|| (range.some(k=>k.endsWith('-'+m))?'Não planejado':'Fora do período')}</span></div><small>{p}</small><p>{desc}</p>
- {x&&<p>{when(x.date)} · {x.owner} {gap<=30&&x.status!=='Concluído'?(gap<0?' · Prazo ultrapassado':' · Faltam '+gap+' dias'):''}<br/>{x.notes}</p>}
- {edit?.title===t?editor:<button onClick={()=>F(x||{kind:'Dia obrigatório',title:t})}>{x?'Editar atividade':'Planejar'}</button>}</div>})}</section>}
+ {tab===2&&<RequiredDays {...{b,d,now,edit,editor,go}} open={F}/>}
  {tab===3&&<section><div className="gcLine"><h2>Planejamento</h2><button className="primary" onClick={()=>F({kind:kind||'Tarefa'})}>Novo registro</button></div>
  <div className="gcActions"><select aria-label="Filtrar categoria" value={kind} onChange={e=>K(e.target.value)}><option value="">Todas as categorias</option>{kinds.slice(0,7).map(x=><option key={x}>{x}</option>)}</select><select aria-label="Filtrar responsável" value={owner} onChange={e=>O(e.target.value)}><option value="">Todos os responsáveis</option>{['Tríade',...offices].map(x=><option key={x}>{x}</option>)}</select></div>{kind==="Filantropia"&&<p>{all.stats[10][1]} ações concluídas · {all.stats[11][1]} beneficiados informados</p>}
  <div className="gcActions"><label>Buscar<input type="search" value={search} onChange={e=>Search(e.target.value)} placeholder="Atividade ou responsável"/></label><label>Situação<select value={filter} onChange={e=>Filter(e.target.value)}><option value="">Todas</option>{statuses.map(x=><option key={x}>{x}</option>)}</select></label></div>{editor}{!visible.length&&!edit&&<p>Nenhum registro nesta seleção.</p>}
