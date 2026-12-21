@@ -48,7 +48,10 @@ async function servePortal(req,env,ctx){
  const url=new URL(req.url);
  try{
  if(url.pathname==="/push")return await pushRoute(req,env);
- if(url.pathname==="/reminders"&&req.method==="POST"){await dailySenior(env.DB);return await daily(env);}
+ if(url.pathname==="/reminders"&&req.method==="POST"){
+   if(req.headers.get("x-reminder-check")==="1")return Response.json({status:"verified"});
+   await dailySenior(env.DB);return await daily(env);
+ }
  if(url.pathname.startsWith('/auth/'))return await auth(req,env);
  if(url.pathname==='/api'){
  if(!env.DB)return Response.json({error:"Configuração em andamento."},{status:503});

@@ -1,3 +1,4 @@
+import {reminderAccess} from "./reminders.js";
 import {limitAttempts} from './credentials.js';
 const fail=status=>Response.json({error:status===429?'Aguarda alguns minutos e tenta novamente.':'Solicitação inválida.'},{status,headers:status===429?{'Retry-After':'900'}:{}});
 export async function quota(db,kind,key,n){
@@ -43,7 +44,7 @@ export async function guard(req,env){
  const {pathname:p,origin,searchParams:q}=new URL(req.url);
  const ip=req.headers.get('CF-Connecting-IP')||'local';
  if(p==='/reminders'){
-   if(req.method!=='POST'||!/^\w{64}$/.test(env.REMINDERS_TOKEN||'')||req.headers.get('authorization')!=='Bearer '+env.REMINDERS_TOKEN)return fail(403);
+   if(!await reminderAccess(req))return fail(403);
    return req;
  }
  if(!['/api','/push'].includes(p)&&!p.startsWith('/auth/'))return req;

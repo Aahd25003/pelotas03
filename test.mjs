@@ -712,15 +712,33 @@ import {agenda,isReminder} from './app/council.js'
    let args=[];
    return {bind(...values){args=values;return this},first:()=>stmt.get(...args),
      run:()=>({meta:stmt.run(...args)}),all:()=>({results:stmt.all(...args)})};
- }},REMINDERS_TOKEN:crypto.randomUUID().replaceAll('-','').repeat(2)};
- const call=(method,token)=>worker.fetch(new Request(origin+'/reminders',{
-   method,headers:token?{Authorization:'Bearer '+token}:{}
+ }}};
+ const call=(method,token,check=false)=>worker.fetch(new Request(origin+'/reminders',{
+   method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(check?{'x-reminder-check':'1'}:{})}
  }),taskEnv);
- assert.equal((await call('GET',taskEnv.REMINDERS_TOKEN)).status,403);
- assert.equal((await call('POST')).status,403);
- const result=await call('POST',taskEnv.REMINDERS_TOKEN);
- assert.equal(result.status,200);
- assert.ok(['outside-window','ok'].includes((await result.json()).status));
+ const gh='https://token.actions.githubusercontent.com';
+ const repository='Aahd25003/pelotas03',ref='refs/heads/main';
+ const sign=overrides=>new SignJWT({repository,ref,repository_id:'1499806342',runner_environment:'github-hosted',
+    event_name:'schedule',workflow_ref:repository+'/.github/workflows/lembretes.yml@'+ref,...overrides})
+   .setIssuer(gh).setSubject('repo:'+repository+':ref:'+ref).setAudience('https://pelotas03.pages.dev/reminders')
+   .setProtectedHeader({alg:'RS256',kid:'sample'}).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+ const original=globalThis.fetch;
+ try{
+   const jwk=await crypto.subtle.exportKey('jwk',publicKey);
+   globalThis.fetch=async url=>{
+     assert.equal(String(url),gh+'/.well-known/jwks');
+     return Response.json({keys:[{...jwk,kid:'sample',alg:'RS256'}]});
+   };
+   assert.equal((await call('GET',await sign({}))).status,403);
+   assert.equal((await call('POST')).status,403);
+   for(const mismatch of [{ref:'refs/heads/dev'},{workflow_ref:'other'},{event_name:'push'},{repository_id:'0'}])
+     assert.equal((await call('POST',await sign(mismatch))).status,403);
+   const check=await call('POST',await sign({event_name:'push'}),true);
+   assert.equal((await check.json()).status,'verified');
+   const result=await call('POST',await sign({}));
+   assert.equal(result.status,200);
+   assert.ok(['outside-window','ok'].includes((await result.json()).status));
+ }finally{globalThis.fetch=original}
  isolated.close();
  assert.equal(await quota(db,'test','one',1),true);
  assert.equal(await quota(db,'test','one',1),false);
