@@ -3640,3 +3640,54 @@ button.discard03:hover {background:#cf667919}
 .dark .folio03 .earned03{border-color:var(--metal);background:linear-gradient(150deg,#243d56,#182f46)}
 .dark .folio03 .earned03 small{color:#8ee3ba}
 .dark .folio03 .award03:not(.earned03) .coin03{opacity:1;background:#14273d;color:var(--metal);box-shadow:0 0 0 1px var(--metal),0 0 0 5px #ffffff05;filter:none}
+
+/* Acesso e ficha de vínculo */
+.access03.entry03{padding:clamp(12px,3vw,44px);background:radial-gradient(ellipse at 20% 12%,#b8955414,transparent 53%),var(--wash)}
+.access03 .login03{max-width:938px;grid-template-columns:47% 53%;border-radius:26px;background:var(--paper);border:1px solid var(--line)}
+.access03 .seal03{padding:32px 18px 100px;gap:18px}
+.access03 .seal03::before{background:radial-gradient(ellipse at 50% 25%,#1b446a,#0a213e 80%);opacity:1}
+.access03 .seal03::after{content:"";position:absolute;inset:0;background:url(/palacio.svg) center bottom / 105% auto no-repeat;opacity:.32;z-index:-1}
+.access03 .seal03 img{width:138px;margin:0}
+.access03 .seal03 h1{letter-spacing:-.025em;font-size:clamp(25px,2.45vw,32px);margin:8px 0}
+.access03 .join03{padding:36px clamp(24px,4vw,54px)}
+.access03 .join03 h2{font:800 clamp(27px,3.1vw,36px)/1.2 Manrope,sans-serif;letter-spacing:-.045em;margin:13px 0 8px}
+.access03 .join03>small{font-size:11px}
+.access03 .join03 p{font-size:14px;margin:0 0 18px}
+.access03 .authForm03{display:grid;gap:12px;margin:0;padding:0;border:0;background:none;box-shadow:none}
+.access03 .authForm03 label{display:grid;gap:6px;font-size:13px;font-weight:700;margin:0;color:var(--ink)}
+.access03 .authForm03 input{background:var(--paper);color:var(--ink);border:1px solid var(--line);height:46px;border-radius:11px;font-size:16px;padding:10px 13px;width:100%;min-width:0;max-width:none;margin:0}
+.access03 .authForm03 input::placeholder{color:var(--muted);opacity:.85;font-size:14px}
+.access03 .authForm03 small{font-size:12px;color:var(--muted);margin:-4px 0 0}
+.access03 .secret03{position:relative}
+.access03 .secret03 input{padding-right:48px}
+.access03 .secret03 button{position:absolute;right:1px;top:1px;background:none;border:none;color:var(--muted);padding:0;height:44px;width:44px;justify-content:center;box-shadow:none}
+.access03 .secret03 svg{width:18px}
+.access03 .authGo03,.access03 .apple03{display:flex;width:100%;align-items:center;justify-content:center;border-radius:11px;min-height:46px;background:#103358;color:white;border:none;font-weight:700;gap:10px}
+.access03 .apple03{background:#060606;border:1px solid #585858;margin-top:10px}
+.dark .access03 .authGo03{background:#dceafe;color:#102b4a}
+.access03 .link03{color:var(--tint);border:0;background:none;font-weight:700;margin:0 auto;padding:12px;font-size:13px;display:flex;align-items:center;gap:6px;justify-content:center;box-shadow:none}
+.dark .access03 .link03{color:#c4dcfb}
+.access03 .divider03{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12px;margin:17px 0}
+.access03 .divider03::before,.access03 .divider03::after{content:"";height:1px;flex:1;background:var(--line)}
+.access03 .join03 details{border-top:1px solid var(--line);margin:4px 0 0;padding-top:12px;font-size:13px}
+.access03 .join03 summary{color:var(--ink);cursor:pointer}
+.access03 .join03 details p{margin:9px 0 0;font-size:13px}
+.access03 .provider03{min-height:40px;color-scheme:light}
+.access03 .provider03>div{max-width:400px;margin:auto}
+.access03 .join03 .authError03{color:#a32c2c;margin:10px 0}
+.dark .access03 .join03 .authError03{color:#ffb6b6}
+.access03 :is(input,button,summary):focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.signup03 form input:read-only:not([type=file]){background:var(--wash);color:var(--muted)}
+.signup03 form fieldset:first-child label:first-of-type{grid-column:1/-1}
+@media(max-width:790px){
+ .access03 .login03{grid-template-columns:minmax(0,1fr);border-radius:21px}
+ .access03 .seal03{flex-direction:row;gap:13px;text-align:left;padding:20px 16px}
+ .access03 .seal03::after{opacity:.1}
+ .access03 .seal03 img{width:54px}
+ .access03 .seal03 small{font-size:9px;letter-spacing:.16em}
+ .access03 .seal03 h1{font-size:clamp(18px,5.1vw,23px);margin:3px 0}
+ .access03 .join03{padding:22px clamp(16px,5vw,29px)}
+ .access03 .join03 h2{margin-top:8px}
+}
+.access03 .join03,.access03 .join03 *{min-width:0}.access03 .authForm03,.access03 .authForm03 label{grid-template-columns:minmax(0,1fr)}
+.access03 .join03 form.authForm03{width:100%;max-width:100%;margin:0;align-self:stretch}

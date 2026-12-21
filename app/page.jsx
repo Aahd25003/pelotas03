@@ -6,7 +6,7 @@ import {Featured,PinEditor,Monthly,MyFees} from "./overview";
 import {Notices} from "./notices";
 import {Gatherings} from "./gatherings";
 import {InstallCard,PushWelcome} from "./mobile";
-import { eligible, validCohort } from "./registration";
+import { grades, gradeLabel, eligible, validCohort } from "./registration";
 
 import { norm } from "./reader";
 import { Entry } from "./entry";
@@ -176,6 +176,7 @@ export default function App() {
     }).format(new Date()),
     [month, H] = useState(today.slice(0, 7)),
     [day, D] = useState("");
+  const [editingGrade,setEditingGrade]=useState("");
   const [cohort, setCohort] = useState(""),
     [review, setReview] = useState(null);
   const [person, selectPerson] = useState(""),
@@ -360,7 +361,7 @@ export default function App() {
     return apply.registration ? (
       <Apply key={apply.email} {...apply} />
     ) : (
-      <Entry disabled />
+      <Entry disabled error={apply.error} />
     );
   if (!state && !navigator.onLine) return <div className="offline03"><img src="/brasao.svg" width="100" alt=""/><h2>Pelotas 03</h2><p>Conecta à internet para abrir teus dados.</p><button className="primary" onClick={()=>location.reload()}>Tentar novamente</button></div>;
   if (!state) return <Entry error={err} />;
@@ -421,6 +422,7 @@ export default function App() {
     window.scrollTo(0, 0);
   }
   function open(i, x = {}) {
+    if(i===1)setEditingGrade(x.grade||"");
     if (i === 1 && !positions.includes(x.position))
       x = {
         ...x,
@@ -467,7 +469,7 @@ export default function App() {
     const { i, x } = modal,
       v = Object.fromEntries(new FormData(ev.target)),
       k = keys[i];
-    if (i === 1 && !validCohort(v.cohort))
+    if (i === 1 && v.grade!=="Maçom" && !validCohort(v.cohort))
       return E("Use uma gestão como 2026/2.");
     if (i === 7) return save({ ...d, term: v.term });
     if (i === 3) {
@@ -516,9 +518,9 @@ export default function App() {
     }
     if (i === 6) v.role = syncRole(d.members.find((m) => m.id === v.member));
     if (i === 1) {
-      v.demolay = v.demolay.trim();
+      v.demolay = (v.demolay||"").trim();
       v.name = v.name.trim();
-      if (!v.demolay || !v.name) return E("Preencha o nome e o ID.");
+      if ((!v.demolay && v.grade!=="Maçom") || !v.name) return E("Preencha o nome e o ID.");
     }
     if (i === 6) v.email = v.email.trim().toLowerCase();
     if (i === 2) {
@@ -726,7 +728,7 @@ export default function App() {
         find(
           [
             m.name,
-            m.demolay,
+            m.demolay, m.lodge, m.status,
             m.position,
             m.grade,
             m.cohort,
@@ -1050,12 +1052,12 @@ export default function App() {
                   </span>
                   <div className="grow memberInfo">
                     <button className="linkname" onClick={() => go(7, m)}>{m.name}</button>
-                    <small>ID DeMolay · {m.demolay || "Não informado"}</small>
+                    <small>{m.grade==="Maçom"?"Loja · "+m.lodge:"ID DeMolay · "+(m.demolay || "Não informado")}</small>
                     {admin && <small>{d.access.find((a) => a.member === m.id)?.email || "Sem conta vinculada"}</small>}
                   </div>
                   <div className="memberGrade">
-                    <b>{m.grade ? "Grau " + m.grade : "Grau não informado"}</b>
-                    <small>Gestão {m.cohort || "não informada"}</small>
+                    <b>{gradeLabel(m.grade)}</b>
+                    {m.grade!=="Maçom"&&<small>Gestão {m.cohort || "não informada"}</small>}
                   </div>
                   <div className="memberOffice">
                     <b>{m.position}</b>
@@ -1283,7 +1285,7 @@ export default function App() {
             <section>
               <h2>Permissões de acesso</h2>
               <p>
-                Aprove a ficha enviada com a conta Google do membro. Para vincular manualmente, use o Gmail verificado dele.
+                Aprove a ficha enviada pela conta do membro. Para vincular manualmente, use o Gmail verificado dele.
               </p>
               <p>
                 O administrador gerencia os membros. Conselheiros e Tesoureiro
@@ -1414,17 +1416,17 @@ export default function App() {
                   return (
                     <>
                       {field("name", "Nome completo")}
-                      {field("demolay", "ID DeMolay")}
-                      {field(
-                        "grade",
-                        "Grau",
-                        ["Iniciático", "DeMolay", "Sênior"],
-                        "",
-                      )}
-                      {field("cohort", "Gestão de iniciação (ex. 2026/2)")}{" "}
-                      {field("joined", "Iniciação", "date", "", true)}
-                      {field("elevated", "Elevação", "date", "", true)}
-                      {x.id ? (
+                      <label>Grau ou vínculo<select required name="grade" value={editingGrade} onChange={e=>setEditingGrade(e.target.value)}>
+                        <option value="">Selecionar</option>
+                        {grades.filter(g=>!x.id||(x.grade==="Maçom")===(g==="Maçom")).map(g=><option key={g} value={g}>{gradeLabel(g)}</option>)}
+                      </select></label>
+                      {editingGrade==="Maçom"?field("lodge","Loja maçônica"):<>
+                        {field("demolay","ID DeMolay")}
+                        {field("cohort","Gestão de iniciação (ex. 2026/2)")}
+                        {field("joined","Iniciação","date","",true)}
+                        {field("elevated","Elevação","date","",true)}
+                      </>}
+                      {x.id && !["Maçom","Sênior"].includes(editingGrade) ? (
                         field(
                           "position",
                           "Cargo administrativo",
@@ -1442,12 +1444,9 @@ export default function App() {
                         Todo novo membro começa sem cargo. A administração pode
                         atribuir um cargo depois.
                       </small>
-                      {field(
-                        "status",
-                        "Situação",
-                        ["Ativo", "Sênior", "Inativo"],
-                        "Ativo",
-                      )}
+                      {["Maçom","Sênior"].includes(editingGrade)
+                        ? <label>Situação<select key={editingGrade} name="status" defaultValue={x.status==="Inativo"?"Inativo":editingGrade}><option>{editingGrade}</option><option>Inativo</option></select></label>
+                        : field("status","Situação",["Ativo","Sênior","Inativo"],"Ativo")}
                     </>
                   );
                 case 2:

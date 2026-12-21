@@ -48,7 +48,7 @@ async function servePortal(req,env,ctx){
  if(req.method!=='GET'&&(req.method!=='POST'||req.headers.get("origin")!==url.origin))return new Response(null,{status:403});
  return await handle(req,{...env,notify:(old,next,owner,application)=>{
    if(ctx?.waitUntil)ctx.waitUntil(Promise.resolve().then(()=>broadcast(env,next,recipients(old,next,owner,env.ADMIN_EMAIL,application))).catch(()=>console.warn('Avisos indisponíveis')));
- },DB:env.DB,BUCKET:env.BUCKET||bucket(env.DB)},await identity(req,env.DB));
+ },DB:env.DB,BUCKET:env.BUCKET||bucket(env.DB)},await identity(req,env.DB,env));
  }
  if(['/instalar','/instalar/'].includes(url.pathname))return env.ASSETS.fetch(new Request(new URL('/',url),req));
  return env.ASSETS.fetch(req);

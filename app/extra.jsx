@@ -5,7 +5,7 @@ import {InstallCard,PushCard} from "./mobile";
 import {compose,kinds,wordFile,numberLine,foot} from "./documents.js";
 import { Exit } from "./entry";
 import { frequency, frequencyCsv, overview, cashSeries, isMeeting, upcoming } from "./insights";
-import { grades, keyID, registration } from "./registration";
+import { grades, gradeLabel, matchedMember, registration } from "./registration";
 import { createContext, useContext, useState, useEffect } from "react";
 import {
   RefreshCw,
@@ -110,7 +110,8 @@ export function Apply({
 }) {
   const [saved, save] = useState(pending),
     [picture, pic] = useState(pending?.picture || ""),
-    [editing, edit] = useState(!pending?.birthDate || !pending?.joined),
+    [grade,chooseGrade] = useState(pending?.grade||""),
+    [editing, edit] = useState(!pending?.birthDate || (pending.grade!=="Maçom" && !pending.joined)),
     [msg, M] = useState(""),
     [busy, setBusy] = useState(false);
   return (
@@ -122,7 +123,7 @@ export function Apply({
           <h2>Cadastro em análise</h2>
           <p>
             {saved.fullname}, tua solicitação foi enviada para a administração.
-            O acesso será liberado após a conferência do ID DeMolay.
+            O acesso será liberado após a conferência dos dados.
           </p>
           <div className="actions">
             <button className="primary" onClick={() => location.reload()}>
@@ -134,7 +135,7 @@ export function Apply({
       ) : (
         <>
           <h2>{saved ? "Editar solicitação" : "Completar cadastro"}</h2>
-          <p>Confere teu e-mail e preenche os dados para solicitar acesso.</p>
+          <p>Escolhe teu vínculo e confere os dados antes de enviar.</p>
           <form
             className="plain"
             onSubmit={async (e) => {
@@ -173,45 +174,25 @@ export function Apply({
                   defaultValue={saved?.fullname || initialName}
                 />
               </label>
-              <label>
-                ID DeMolay
-                <input
-                  name="code"
-                  required
-                  maxLength={40}
-                  defaultValue={saved?.code}
-                />
-              </label>
-              <label>
-                Grau
-                <select name="grade" required defaultValue={saved?.grade || ""}>
+              <label>Grau ou vínculo
+                <select name="grade" required value={grade} onChange={e=>{chooseGrade(e.target.value);M("")}}>
                   <option value="">Selecionar</option>
-                  {grades.map((g) => (
-                    <option key={g} value={g}>
-                      Grau {g}
-                    </option>
-                  ))}
+                  {grades.map(g=><option key={g} value={g}>{gradeLabel(g)}</option>)}
                 </select>
               </label>
-              <label>
-                Gestão de iniciação
-                <input
-                  name="cohort"
-                  placeholder="2026/2"
-                  defaultValue={saved?.cohort || ""}
-                  required
-                  pattern="[0-9]{4}/[12]"
-                  maxLength={6}
-                  title="Ano e semestre, como 2026/2"
-                />
-              </label>
+              {grade==="Maçom" ? <label>Loja maçônica
+                <input name="lodge" required maxLength={120} defaultValue={saved?.lodge||""} placeholder="Nome da Loja"/>
+              </label> : grade && <>
+                <label>ID DeMolay<input name="code" required maxLength={40} defaultValue={saved?.code||""}/></label>
+                <label>Gestão de iniciação<input name="cohort" placeholder="2026/2" defaultValue={saved?.cohort||""} required pattern="[0-9]{4}/[12]" maxLength={6} title="Ano e semestre, como 2026/2"/></label>
+              </>}
               <label>Data de nascimento
                 <input required type="date" name="birthDate" min="1900-01-01" max={today()} defaultValue={saved?.birthDate}/>
                 <small>O ano fica restrito a você e à equipe autorizada.</small>
               </label>
-              <label>Data de iniciação
+              {grade && grade!=="Maçom" && <label>Data de iniciação
                 <input required type="date" name="joined" max={today()} defaultValue={saved?.joined}/>
-              </label>
+              </label>}
             </fieldset>
             <fieldset>
               <legend>Foto opcional</legend>
@@ -251,7 +232,7 @@ export function Apply({
             </fieldset>
             <small>
               Após a aprovação, os membros podem consultar teu perfil, incluindo
-              o ID, o dia e mês de nascimento, a iniciação e a foto. O e-mail fica restrito à
+              {grade==="Maçom"?"a Loja":"o ID e a iniciação"}, o dia e mês de nascimento e a foto. O e-mail fica restrito à
               administração.
             </small>
             {msg && (
@@ -606,7 +587,7 @@ function Profiles() {
                         "Carteirinha interna",
                         <div>
                           <Person id={id} />
-                          <h2>{m.name}</h2>ID {m.demolay} · {m.grade} ·{" "}
+                          <h2>{m.name}</h2>{m.grade==="Maçom"?m.lodge:"ID "+m.demolay} · {m.grade} ·{" "}
                           {m.position} · {m.status}
                         </div>,
                       ])
@@ -836,7 +817,7 @@ export function Stats() {
   const a = frequency(d,r,mid,f);
   const {summary:s,series,delta} = a;
   const pct = n => n == null ? "—" : n+"%";
-  const group = d.members.filter(m=>(!f.grade || m.grade===f.grade) && (!f.cohort || m.cohort===f.cohort));
+  const group = d.members.filter(m=>(!f.grade || (m.status==="Sênior"?"Sênior":m.grade)===f.grade) && (!f.cohort || m.cohort===f.cohort));
   const cohorts = [...new Set(d.members.map(m=>m.cohort).filter(Boolean))].sort().reverse();
   const select = (label,key,options,all) => <label>{label}
     <select value={f[key]||""} onChange={e=>set({...f,id:"",[key]:e.target.value})}>
@@ -1443,7 +1424,7 @@ export function JoinQueue() {
           </div>
           <button aria-label="Atualizar solicitações" title="Atualizar solicitações" onClick={() => location.reload()}><RefreshCw size={17}/></button>
         </header>
-        {!!state.requests.length && <p>Confira o nome, o e-mail e o ID antes de liberar o acesso. A chamada e as mensalidades só incluem membros aprovados.</p>}
+        {!!state.requests.length && <p>Confira a identidade e o vínculo antes de liberar o acesso. A chamada e as mensalidades só incluem membros aprovados.</p>}
         {state.requests.map((x) => (
           <form
             key={x.email + x.requestId}
@@ -1462,7 +1443,7 @@ export function JoinQueue() {
               {x.picture && (
                 <img className="face" src={x.picture} alt="Foto de cadastro" />
               )}
-              {x.fullname} · {x.email} · {x.code}
+              {x.fullname} · {x.email} · {x.grade==="Maçom"?"Loja "+x.lodge:x.code}
             </b>
             <small>
               {[
@@ -1476,9 +1457,7 @@ export function JoinQueue() {
                 .join(" · ")}
             </small>
             {(() => {
-              const match = d.members.find(
-                (m) => keyID(m.demolay) === keyID(x.code),
-              );
+              const match = matchedMember(d.members,x);
               return (
                 <>
                   <input
@@ -1494,7 +1473,7 @@ export function JoinQueue() {
                         "Sem cargo após aprovação" +
                         " · " +
                         match.status
-                      : "Criar membro ativo sem cargo"}
+                      : ["Maçom","Sênior"].includes(x.grade)?"Criar vínculo sem cargo e sem mensalidades":"Criar membro ativo sem cargo"}
                   </p>
                 </>
               );
@@ -1758,7 +1737,7 @@ function Finder() {
     [q, Q] = useState("");
   const all = [
     ...labels.flatMap((n, i) => (!n || (i===16&&!r.triad) || (i === 6 && !r.admin) ? [] : [[n, i]])),
-    ...d.members.map((m) => [m.name + " · " + m.demolay, 7, m]),
+    ...d.members.map((m) => [m.name + " · " + (m.lodge||m.demolay||m.status), 7, m]),
     ...d.events.map((e) => [when(e.date) + " · " + e.name, 2, e]),
     ...d.lists.map((e) => [when(e.date) + " · " + e.name, 3]),
     ...d.docs.map((x) => [x.title, 11, x]),

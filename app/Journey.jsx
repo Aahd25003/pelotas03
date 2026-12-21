@@ -6,7 +6,7 @@ export function Pass03({m,term,children}){
  return <div className="pass03">
   <div className="issuer03"><img src="/brasao.svg" alt=""/><div>Ordem DeMolay<b>Capítulo Pelotas nº 03</b></div></div>
   <div className="holder03">{children}<div><b>{m.name}</b>{m.position&&m.position!=='Sem cargo'?m.position:'Membro do Capítulo'}</div></div>
-  <div className="serial03">{[['ID DeMolay',m.demolay],['Grau',m.grade],['Situação',m.status]].map(([k,v])=><div key={k}>{k}<b>{v||'—'}</b></div>)}</div>
+  <div className="serial03">{[m.grade==='Maçom'?['Loja',m.lodge]:['ID DeMolay',m.demolay],['Vínculo',m.grade],['Situação',m.status]].map(([k,v])=><div key={k}>{k}<b>{v||'—'}</b></div>)}</div>
   <div className="edge03">Identificação interna <span>Gestão {term}</span></div>
  </div>
 }
@@ -18,6 +18,7 @@ function Medal({n,level}){
  </div>
 }
 export function Journey({m,term,history}){
+ if(m.grade==="Maçom")return <div className="life03"><h2>Vínculo maçônico</h2><p>{m.lodge}</p></div>
  const senior=m.status==='Sênior'
  const rows=[
   [BookOpen,'Grau Iniciático',br(m.joined),!!m.joined],

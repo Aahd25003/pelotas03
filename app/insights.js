@@ -151,7 +151,7 @@ export function frequency(d, rights, mid, filters = {}, day = today()) {
   const months = Array.from({length:6}, (_,i) =>
     new Date(Date.UTC(year,month-6+i,1)).toISOString().slice(0,7));
   const members = d.members.filter(m => rights.call ?
-    (!filters.grade || m.grade === filters.grade) &&
+    (!filters.grade || (m.status==="Sênior"?"Sênior":m.grade) === filters.grade) &&
     (!filters.cohort || m.cohort === filters.cohort) &&
     (!filters.id || m.id === filters.id) : mid && m.id === mid);
   const lists = d.lists.filter(l => l.date && l.date <= day &&

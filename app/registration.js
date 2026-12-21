@@ -1,5 +1,6 @@
 import { today } from "./core.js";
-export const grades = ["Iniciático", "DeMolay"];
+import {anniversary} from "./trajectory.js";
+export const grades = ["Iniciático", "DeMolay", "Sênior", "Maçom"];
 export const keyID = (s) =>
   String(s || "")
     .trim()
@@ -26,16 +27,19 @@ export function registration(body) {
     return s.trim();
   };
   const fullname = field("name", 100),
-    code = field("code", 40),
-    cohort = field("cohort", 6),
     grade = field("grade", 30),
+    mason = grade==="Maçom",
+    lodge = mason ? field("lodge",120) : "",
+    code = mason ? "" : field("code", 40),
+    cohort = mason ? "" : field("cohort", 6),
     picture = field("picture", 100000),
-    joined = field("joined", 10),
+    joined = mason ? "" : field("joined", 10),
     birthDate = field("birthDate", 10);
   if (!/^\S+\s+.+/u.test(fullname)) throw Error("Informe nome e sobrenome.");
-  if (!/^[\p{L}\d.-]+$/u.test(code) || !/[\p{L}\d]/u.test(code))
+  if (mason && !/\p{L}/u.test(lodge)) throw Error("Informe o nome da Loja.");
+  if (!mason && (!/^[\p{L}\d.-]+$/u.test(code) || !/[\p{L}\d]/u.test(code)))
     throw Error("Confira o ID DeMolay.");
-  if (!validCohort(cohort))
+  if (!mason && !validCohort(cohort))
     throw Error("Informe a gestão de iniciação, como 2026/2.");
   if (!grades.includes(grade)) throw Error("Selecione o grau.");
   const valid = (s) =>
@@ -44,7 +48,8 @@ export function registration(body) {
     new Date(s).toISOString().startsWith(s);
   if (!valid(birthDate) || birthDate < "1900-01-01" || birthDate >= today())
     throw Error("Informe a data completa de nascimento.");
-  if (!valid(joined) || joined > today() || joined <= birthDate)
+  if(grade==="Sênior" && anniversary(birthDate)>today())throw Error("O cadastro de Sênior exige 21 anos completos. Confere a data de nascimento.");
+  if (!mason && (!valid(joined) || joined > today() || joined <= birthDate))
     throw Error("Informe a iniciação após o nascimento e até hoje.");
   const birthday = birthDate.slice(5);
   if (picture) {
@@ -59,7 +64,7 @@ export function registration(body) {
     if (raw.length < 100 || !raw.endsWith("\xff\xd9"))
       throw Error("Foto inválida.");
   }
-  return { fullname, code, cohort, grade, picture, joined, birthDate, birthday };
+  return { fullname, code, cohort, grade, lodge, picture, joined, birthDate, birthday };
 }
 export function unpack({ email, fullname, code, details }) {
   return {
@@ -69,4 +74,16 @@ export function unpack({ email, fullname, code, details }) {
     requestId: "",
     ...JSON.parse(details || "{}"),
   };
+}
+
+export const gradeLabel = grade => ["Maçom","Sênior"].includes(grade) ? grade : grade ? "Grau "+grade : "Não informado";
+export function matchedMember(members,q){
+  return q.grade==="Maçom"
+    ? members.find(m=>m.grade==="Maçom" && keyID(m.name)===keyID(q.fullname) && keyID(m.lodge)===keyID(q.lodge))
+    : members.find(m=>!!keyID(q.code)&&keyID(m.demolay)===keyID(q.code));
+}
+export function memberCategory(m){
+  if(m.status==="Inativo")return "Inativo";
+  if(["Maçom","Sênior"].includes(m.grade))return m.grade;
+  return m.status;
 }

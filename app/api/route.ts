@@ -1,9 +1,9 @@
 import {agenda,summary as councilSummary,bounds} from '../council.js';
 import {council} from "./council.js";
-import {promote,archiveAwards} from '../trajectory.js';
+import {promote,archiveAwards,anniversary} from '../trajectory.js';
 // @ts-nocheck
 import { ensureWeekly, changes, period } from "./weekly.js";
-import { validCohort, registration, unpack } from "../registration";
+import { grades,memberCategory,validCohort, registration, unpack } from "../registration";
 import {broadcast} from "../../push.js";
 import {monthly,digest,safeOrder} from "../monthly.js";
 import {invoke,seal,unseal} from "./cloud.js";
@@ -64,17 +64,22 @@ export async function handle(req,env,u) {
   const promoted=promote(d);
   const link =
       d.access.find((a) => a.userId === u.userId) ||
-      d.access.find((a) => !a.userId && email.endsWith("@gmail.com") && a.email.toLowerCase() === email),
+      d.access.find((a) => !a.userId && u.userId.startsWith("google:") && email.endsWith("@gmail.com") && a.email.toLowerCase() === email),
     mid = link?.member;
+  // A different provider with the same email must not inherit an existing account.
+  function responseConflict(){
+    return Response.json({error:"Este e-mail já está vinculado. Usa o método de entrada original ou fala com a administração."},{status:403});
+  }
   const primary = (env.ADMIN_EMAIL || "").trim().toLowerCase();
-  const manager = primary ? email === primary : row.owner === u.userId;
+  const manager = primary ? u.userId.startsWith("google:") && email === primary : row.owner === u.userId;
   // Grants live outside editable chapter records and restored snapshots.
   await db.prepare("CREATE TABLE IF NOT EXISTS p03_admins(email TEXT PRIMARY KEY, granted TEXT NOT NULL)").run();
   const delegated = await db.prepare("SELECT email FROM p03_admins WHERE email=?").bind(email).first();
   const role =
-    row.owner === u.userId || manager || delegated
+    row.owner === u.userId || manager || (delegated && u.userId.startsWith("google:"))
       ? "Administrador"
       : link ? syncRole(d.members.find(m => m.id === mid)) : undefined;
+  if(!link && role!=="Administrador" && d.access.some(a=>a.email?.toLowerCase()===email))return responseConflict();
   const upload = req.headers.get("content-type")?.startsWith("multipart/");
   const body = get || upload ? {} : await req.json();
   if(params==="?administrators"){
@@ -95,10 +100,12 @@ export async function handle(req,env,u) {
   if (
     link &&
     role !== "Administrador" &&
-    !d.members.some((m) => m.id === mid && ["Ativo","Sênior"].includes(m.status))
+    !d.members.some((m) => m.id === mid && ["Ativo","Sênior","Maçom"].includes(m.status))
   )
     return fail(403);
   if (!role || (!link && body.action === "apply")) {
+    const other=await db.prepare("SELECT details FROM pending WHERE email=?").bind(email).first();
+    if(other && unpack(other).userId && unpack(other).userId!==u.userId)return responseConflict();
     if (get) {
       const row = await db
         .prepare("SELECT * FROM pending WHERE email=?")
@@ -305,7 +312,7 @@ export async function handle(req,env,u) {
     if (!admin) return { requests: [] };
     const rows = (
       await db
-        .prepare("SELECT * FROM pending WHERE code <> '' ORDER BY rowid DESC")
+        .prepare("SELECT * FROM pending ORDER BY rowid DESC")
         .all()
     ).results
       .map(submitted)
@@ -570,7 +577,7 @@ export async function handle(req,env,u) {
       data.members.some(
         (x) =>
           !x.name?.trim() ||
-          (!x.demolay?.trim() &&
+          (x.grade!=="Maçom" && !x.demolay?.trim() &&
             !d.members.some((m) => m.id === x.id && !m.demolay)),
       )
     )
@@ -585,7 +592,7 @@ export async function handle(req,env,u) {
       d.members.some((m) => !data.members.some((x) => x.id === m.id))
     )
       return fail(400, "Use a confirmação APAGAR.");
-    if (admin && data.members.some((m) => !validCohort(m.cohort)))
+    if (admin && data.members.some((m) => m.grade!=="Maçom" && !validCohort(m.cohort)))
       return fail(400, "Confira a gestão de iniciação.");
     if (
       admin &&
@@ -602,6 +609,19 @@ export async function handle(req,env,u) {
       body.confirm !== "APAGAR"
     )
       return fail(400, "Digite APAGAR para excluir o acesso.");
+    if(admin)for(const m of data.members){
+      const old=d.members.find(x=>x.id===m.id);
+      if(m.grade==="Sênior" && old?.birthDate && anniversary(old.birthDate)>today())return fail(400,"Sênior exige 21 anos completos.");
+      if(!grades.includes(m.grade) && (!old||old.grade!==m.grade))return fail(400,"Confira o grau ou vínculo.");
+      if(m.grade==="Maçom"){
+        if(typeof m.lodge!=="string"||m.lodge.length>120||!/\p{L}/u.test(m.lodge))return fail(400,"Informe a Loja.");
+        if(old && old.grade!=="Maçom")return fail(400,"Mantenha o histórico DeMolay. Cadastre a Loja em um vínculo separado.");
+        m.cohort="";m.demolay="";m.joined="";m.elevated="";
+      }else if(old?.grade==="Maçom"||m.status==="Maçom")return fail(400,"Confira o vínculo maçônico.");
+      m.status=memberCategory(m);
+      if(!["Ativo","Sênior","Maçom","Inativo"].includes(m.status))return fail(400,"Situação inválida.");
+      if(m.status!=="Ativo")m.position="Sem cargo";
+    }
     const previousEntries=new Map(d.money.map(x=>[x.id,x]));
     if(finance && (new Set(data.money.map(x=>x.id)).size!==data.money.length ||
       data.money.some(entry=>{

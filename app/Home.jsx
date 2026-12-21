@@ -1,5 +1,5 @@
 import {useState,useEffect} from "react";
-import {CalendarDays,ArrowRight,Cake,Clock3,MapPin,ChevronRight,Wallet,ClipboardCheck,Users,AlertCircle} from "lucide-react";
+import {ArrowRight,Cake,Clock3,MapPin,ChevronRight,Wallet,ClipboardCheck,Users,AlertCircle} from "lucide-react";
 import {personalHome} from "./home.js";
 import {br,percent,when} from "./core";
 import {monthly,pendingPlace} from "./monthly";
@@ -40,16 +40,28 @@ export function Home({state,go,day,clock,agenda,open}){
   const name=(me?.preferred||me?.name||state.initialName||"").trim().split(/\s+/)[0];
   const attended=a.filter(x=>x==="Presente").length;
   return <div className="hq03">
-    <article className="hqHero">
-      <div className="hqIntro">{name?"Olá, "+name:"Capítulo Pelotas"} · Gestão {d.term}</div>
-      <div className="hqLabel">Próxima reunião</div>
-      <h2>{m?.name||"Nenhuma reunião agendada"}</h2>
-      {m&&<div className="hqMeta">
-        <span><CalendarDays/>{m.date===day?"Hoje":new Date(m.date+"T12:00:00Z").toLocaleDateString("pt-BR",{weekday:"short",day:"numeric",month:"long",timeZone:"America/Sao_Paulo"})}</span>
-        <span><Clock3/>{m.time||"Horário a definir"}</span>
-        <span><MapPin/>{pendingPlace(m)?"Local a confirmar":m.place}</span>
-        {m.status&&<span>{m.status}</span>}
-      </div>}
+    <div className="hqIntro"><b>{name?"Olá, "+name:"Capítulo Pelotas"}</b><span>Gestão {d.term}</span></div>
+    <article className="hqHero" aria-labelledby="meetingTitle">
+      <div className="hqTop">
+        <span className="hqLabel">Próxima reunião</span>
+        {m?.status&&<span className="hqStatus" data-confirmed={m.status==="Confirmado"}>
+          {m.status==="Confirmado"?"Confirmada":m.status==="Pré-agendado"?"Pré-agendada":m.status}
+        </span>}
+      </div>
+      <div className="hqMeeting">
+        {m&&<time dateTime={m.date} className="hqDate" aria-label={when(m.date)}>
+          <span>{new Date(m.date+"T12:00:00Z").toLocaleDateString("pt-BR",{month:"short",timeZone:"UTC"}).replace(".","")}</span>
+          <b>{m.date.slice(-2)}</b>
+          <span>{m.date===day?"Hoje":new Date(m.date+"T12:00:00Z").toLocaleDateString("pt-BR",{weekday:"short",timeZone:"UTC"}).replace(".","")}</span>
+        </time>}
+        <div>
+          <h2 id="meetingTitle">{m?.name||"Nenhuma reunião agendada"}</h2>
+          {m&&<div className="hqMeta">
+            <span><Clock3/>{m.time||"Horário a definir"}</span>
+            <span><MapPin/>{pendingPlace(m)?"Local a confirmar":m.place}</span>
+          </div>}
+        </div>
+      </div>
       <div className="hqActions">
         <button onClick={()=>m?go(15,m):r.manage?open(2):go(2)}>{m?"Ver reunião":r.manage?"Agendar evento":"Ver calendário"} <ArrowRight/></button>
         {m&&mid&&<RSVP e={m}/>}

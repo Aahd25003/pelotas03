@@ -582,3 +582,91 @@ import {agenda,isReminder} from './app/council.js'
  assert.ok(!agenda(board,'2027-03-11').some(x=>x.title==='X'))
  console.log('OK: lembretes de prazos e exclusão de tarefas concluídas')
 }
+
+// Isolated account lifecycle with synthetic identities and a local signing key.
+{
+ sqlite.exec('SAVEPOINT signup_cases');
+ try{
+ const cfg={...env,APPLE_SERVICE_ID:'org.example.test',PASSWORD_SECRET:'fa'.repeat(32)};
+ async function fresh(provider,email,sub,options={}){
+   const start=await auth(req('/auth/start'),cfg);
+   const data=await start.json(),ck=start.headers.get('set-cookie').split(';')[0];
+   const apple=provider==='apple';
+   const credential=await new SignJWT({sub,email,email_verified:apple?'true':true,nonce:data.nonce,aud:apple?cfg.APPLE_SERVICE_ID:cfg.GOOGLE_CLIENT_ID,...options})
+    .setIssuer(apple?'https://appleid.apple.com':'https://accounts.google.com').setProtectedHeader({alg:'RS256'}).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+   return extra=>auth(req('/auth/'+provider,ck,{credential,state:data.state,...extra}),cfg,publicKey,publicKey);
+ }
+ const cookieOf=res=>res.headers.getSetCookie()[0].split(';')[0];
+ const email='sample03@example.org',password=crypto.randomUUID(),second=crypto.randomUUID();
+ const local={...cfg,GOOGLE_CLIENT_ID:null,APPLE_SERVICE_ID:null,BREVO_API_KEY:'mock',MAIL_FROM:'test@example.org'};
+ const call=(path,data)=>auth(req('/auth/'+path,'',{email,...data}),local);
+ const mail=async()=>{
+   const saved=globalThis.fetch;
+   let code;
+   try{
+     globalThis.fetch=async(url,init)=>{
+       code=JSON.parse(init.body).textContent.match(/\d{8}/)[0];
+       return new Response('{}',{status:201});
+     };
+     assert.equal((await call('code',{})).status,200);
+     return code;
+   }finally{globalThis.fetch=saved}
+ };
+ const expired=await mail();
+ sqlite.exec("UPDATE mail_codes SET expires=0");
+ assert.equal((await call("enroll",{code:expired,password})).status,401);
+ const code=await mail();
+ const enroll=data=>call('enroll',{code,...data});
+ assert.equal((await enroll({password:'curta'})).status,400);
+ assert.equal((await enroll({password,code:'broken'})).status,401);
+ const entered=await enroll({password});assert.equal(entered.status,200);
+ assert.equal((await enroll({password:second})).status,401);
+ const login=p=>call('password',{password:p});
+ assert.equal((await login(second)).status,401);
+ const signed=await login(password);assert.equal(signed.status,200);
+ const before=cookieOf(signed);
+ const who=await identity(req('/api',before),db,local);
+ assert.match(who.userId,/^email:/);assert.equal(who.email,email);
+ for(const table of ['portal_passwords','sessions','mail_codes']){
+   const stored=JSON.stringify(sqlite.prepare('SELECT * FROM '+table).all());
+   assert.ok(!stored.includes(email)&&!stored.includes(password));
+ }
+ assert.equal((await enroll({password:second,code:await mail()})).status,200);
+ assert.equal(await identity(req('/api',before),db,local),null);
+ assert.equal((await login(password)).status,401);
+ assert.equal((await login(second)).status,200);
+ const startApple=await fresh('apple','relay@privaterelay.appleid.com','sample');
+ assert.equal((await startApple({state:'invalid'})).status,401);
+ const apple=await startApple();assert.equal(apple.status,200);
+ assert.equal((await startApple()).status,401);
+ const appleSession=cookieOf(apple);
+ assert.equal((await identity(req('/api',appleSession),db)).userId,'apple:sample');
+ const adminLogin=await fresh('google',env.ADMIN_EMAIL,'admin');
+ const adminCookie=cookieOf(await adminLogin());
+ const elder=await fresh('google','older@gmail.com','older');
+ const olderSession=cookieOf(await elder());
+ const forms=[
+   [appleSession,{grade:'Maçom',name:'Membro Local',birthDate:'1981-03-01',lodge:'Loja Exemplo'}],
+   [olderSession,{grade:'Sênior',name:'Sênior Local',birthDate:'1999-04-01',code:'E002',joined:'2015-07-01',cohort:'2015/2'}]
+ ];
+ for(const [ck,form] of forms){
+   assert.equal((await api({...form,action:'apply',...(form.lodge?{lodge:''}:{birthDate:'2010-01-01',joined:'2025-07-01'})},ck)).status,400);
+   const sent=await api({...form,action:'apply'},ck);
+   assert.equal(sent.status,200);
+   const ticket=await sent.json();
+   const pending=await (await api(undefined,adminCookie)).json();
+   assert.ok(pending.requests.some(x=>x.requestId===ticket.requestId));
+   const grant=await api({action:'portal',op:'grant',rev:pending.rev,values:{email:ticket.email,requestId:ticket.requestId,member:'new'}},adminCookie);
+   assert.equal(grant.status,200);
+   const approved=await (await api(undefined,ck)).json();
+   const m=approved.data.members.find(x=>x.id===approved.mid);
+   assert.equal(m.status,form.grade);assert.equal(m.position,'Sem cargo');
+   assert.equal(approved.role,'Membro');
+   assert.ok(!approved.rights.council&&!approved.rights.finance&&!approved.rights.call&&!approved.rights.admin);
+   if(form.lodge){assert.equal(m.lodge,form.lodge);assert.equal(m.demolay,'')}
+   const copy=structuredClone(approved.data);copy.settings.enabled=true;copy.settings.start='2027-02';copy.settings.last='';
+   chargeFees(copy,'2027-02');assert.ok(!copy.money.some(x=>x.member===m.id));
+ }
+ console.log('OK: criação e recuperação, sessões, Apple simulada, Loja, Sênior, aprovação e mensalidades');
+ }finally{sqlite.exec('ROLLBACK TO signup_cases; RELEASE signup_cases')}
+}

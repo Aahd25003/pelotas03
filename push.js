@@ -75,10 +75,10 @@ const deviceId=async endpoint=>base64url.encode(new Uint8Array(await crypto.subt
 export async function pushRoute(req,env){
  const db=env.DB,secret=env.AI_CONFIG_KEY;
  if(req.method!=='POST'||req.headers.get('origin')!==new URL(req.url).origin||req.headers.get('x-capitulo')!=='03')return reply({},403);
- const u=await identity(req,db);
+ const u=await identity(req,db,env);
  if(!u)return reply({},401);
  const d=JSON.parse((await db.prepare('SELECT data FROM chapter WHERE id=1').first()).data);
- const link=d.access.find(x=>x.userId===u.userId)||d.access.find(x=>!x.userId&&u.email.endsWith('@gmail.com')&&x.email.toLowerCase()===u.email);
+ const link=d.access.find(x=>x.userId===u.userId)||d.access.find(x=>!x.userId&&u.userId.startsWith('google:')&&u.email.endsWith('@gmail.com')&&x.email.toLowerCase()===u.email);
  if(!link||!d.members.some(m=>m.id===link.member&&m.status==='Ativo'))return reply({},403);
  const {action,endpoint,keys:provided,receipt}=await req.json();
  const normalize=value=>typeof value==='string'?value.replace(/={1,2}$/,'').replaceAll('+','-').replaceAll('/','_'):'';

@@ -2,7 +2,7 @@ import {confirmBirth,award} from '../trajectory.js';
 import {makePin} from "../monthly.js";
 import {applyMeeting} from "../ritual.js";
 import {
-  eligible,
+  eligible, matchedMember, grades,
   validCohort,
   validBirthday,
   keyID,
@@ -129,7 +129,7 @@ export function view(d, role, mid, r) {
         status,
         position,
         demolay,
-        preferred,
+        preferred, lodge,
         cohort,
         grade,
         joined,
@@ -145,7 +145,7 @@ export function view(d, role, mid, r) {
         status,
         position,
         demolay,
-        preferred,
+        preferred, lodge,
         cohort,
         grade,
         joined,
@@ -403,30 +403,33 @@ export function mutate(d, b, r, mid, email) {
   } else if (op === "grant") {
     check(r.admin);
     const q = v.request;
-    check(q && !q.draft && q.email === v.email && keyID(q.code));
-    let m = d.members.find((x) => keyID(x.demolay) === keyID(q.code));
+    check(q && !q.draft && q.email === v.email && grades.includes(q.grade) && (q.grade==="Maçom" ? q.lodge?.trim() : keyID(q.code)));
+    let m = matchedMember(d.members,q);
+    const category=["Sênior","Maçom"].includes(q.grade)?q.grade:"Ativo";
+    check(!m || (m.status===category && (!m.birthDate || m.birthDate===q.birthDate)), "Confira a situação e o nascimento no cadastro existente.");
     check((m?.id || "new") === v.member, "Confira o ID DeMolay.");
     if (!m) {
       m = {
         id: ref(),
         name: q.fullname,
         demolay: q.code,
-        status: "Ativo",
+        status: category,
         position: "Sem cargo",
       };
       d.members.push(m);
     }
-    check(validCohort(q.cohort), "Confira a gestão de iniciação.");
+    check(q.grade==="Maçom" || validCohort(q.cohort), "Confira a gestão de iniciação.");
     m.position = "Sem cargo";
     if(!m.birthDate && q.birthDate)confirmBirth(m,{date:q.birthDate,hold:m.holdSenior?'on':''});
-    m.grade = q.grade;
+    if(q.grade==="Maçom")m.lodge=q.lodge;
+    if(q.grade!=="Sênior"||!m.grade)m.grade = q.grade;
     m.cohort = q.cohort;
     for (const field of ["preferred", "birthday", "joined"])
       if (q[field] && (!m[field] || m[field] === "Não informado"))
         m[field] = q[field];
     check(
       m &&
-        m.status === "Ativo" &&
+        m.status === category &&
         !d.access.some(
           (x) =>
             x.email.toLowerCase() === v.email ||
