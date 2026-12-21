@@ -3653,14 +3653,14 @@ button.discard03:hover {background:#cf667919}
 .access03 .join03 h2{font:800 clamp(27px,3.1vw,36px)/1.2 Manrope,sans-serif;letter-spacing:-.045em;margin:13px 0 8px}
 .access03 .join03>small{font-size:11px}
 .access03 .join03 p{font-size:14px;margin:0 0 18px}
-.access03 .authForm03{display:grid;gap:12px;margin:0;padding:0;border:0;background:none;box-shadow:none}
-.access03 .authForm03 label{display:grid;gap:6px;font-size:13px;font-weight:700;margin:0;color:var(--ink)}
-.access03 .authForm03 input{background:var(--paper);color:var(--ink);border:1px solid var(--line);height:46px;border-radius:11px;font-size:16px;padding:10px 13px;width:100%;min-width:0;max-width:none;margin:0}
+.access03 .authForm03{overflow:visible;max-height:none;border-radius:0;display:grid;gap:15px;margin:0;padding:0;border:0;background:none;box-shadow:none}
+.access03 .authForm03 label{display:grid;gap:8px;line-height:1.55;font-size:13px;font-weight:700;margin:0;color:var(--ink)}
+.access03 .authForm03 input{background:var(--paper);color:var(--ink);border:1px solid var(--line);height:48px;line-height:1.4;border-radius:11px;font-size:16px;padding:10px 13px;width:100%;min-width:0;max-width:none;margin:0}
 .access03 .authForm03 input::placeholder{color:var(--muted);opacity:.85;font-size:14px}
 .access03 .authForm03 small{font-size:12px;color:var(--muted);margin:-4px 0 0}
 .access03 .secret03{position:relative}
 .access03 .secret03 input{padding-right:48px}
-.access03 .secret03 button{position:absolute;right:1px;top:1px;background:none;border:none;color:var(--muted);padding:0;height:44px;width:44px;justify-content:center;box-shadow:none}
+.access03 .secret03 button{position:absolute;right:2px;top:2px;background:none;border:none;color:var(--muted);padding:0;height:44px;width:44px;justify-content:center;box-shadow:none}
 .access03 .secret03 svg{width:18px}
 .access03 .authGo03,.access03 .apple03{display:flex;width:100%;align-items:center;justify-content:center;border-radius:11px;min-height:46px;background:#103358;color:white;border:none;font-weight:700;gap:10px}
 .access03 .apple03{background:#060606;border:1px solid #585858;margin-top:10px}
@@ -3697,3 +3697,19 @@ button.discard03:hover {background:#cf667919}
 .access03 .join03 p{overflow-wrap:anywhere}
 .access03 .authForm03 input.pin03{height:56px;font:700 21px Manrope,sans-serif;letter-spacing:.24em;text-align:center}
 .access03 .authForm03 input.pin03::placeholder{letter-spacing:normal}
+
+/* Native tap overlays obscure pressed controls on touch screens. */
+:where(button,a,summary,label,select,[role="button"],[role="tab"],input[type="submit"],input[type="button"],[tabindex]){
+  -webkit-tap-highlight-color:transparent;
+}
+:where(button,a,summary,[role="button"],[role="tab"]):active:not(:disabled){opacity:.82}
+.access03 .authForm03 input:focus{
+  border-color:#bb8b3b;
+  outline:2px solid var(--gold);
+  outline-offset:1px;
+}
+.access03 .authForm03 .secret03 button:focus-visible{outline-offset:-4px}
+.access03 .authForm03 .authGo03{height:auto;padding:12px 14px;line-height:1.45;white-space:normal}
+.access03 .join03 .link03{white-space:normal;line-height:1.5}
+.access03 .provider03{min-height:44px}
+.access03 .provider03>div{min-height:44px}

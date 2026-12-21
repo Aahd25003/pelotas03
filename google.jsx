@@ -20,18 +20,30 @@ export function Google({config,onVerified}){
  const host=useRef(null),[msg,set]=useState('Carregando Google…'),cb=useRef(onVerified);
  cb.current=onVerified;
  useEffect(()=>{
-   let active=true;
+   let active=true,observer;
    loadSDK('https://accounts.google.com/gsi/client').then(()=>{
      if(!active)return;
      const sdk=window.google.accounts.id;
      sdk.initialize({client_id:config.client,nonce:config.nonce,auto_select:false,callback:({credential})=>{
        if(active)cb.current(credential);
      }});
-     host.current.replaceChildren();
-     sdk.renderButton(host.current,{type:'standard',size:'large',theme:'outline',shape:'rectangular',text:'continue_with',locale:'pt-BR',width:Math.min(400,Math.floor(host.current.clientWidth))});
+     const target=host.current;
+     let previousWidth=0;
+     const render=()=>{
+       const width=Math.min(400,Math.floor(target.clientWidth));
+       if(!active||!width||width===previousWidth)return;
+       previousWidth=width;
+       target.replaceChildren();
+       sdk.renderButton(target,{type:'standard',size:'large',theme:'filled_black',shape:'pill',text:'continue_with',locale:'pt-BR',width});
+     };
+     render();
+     if(window.ResizeObserver){
+       observer=new ResizeObserver(render);
+       observer.observe(target);
+     }
      set('');
    }).catch(()=>active&&set("Não foi possível carregar o Google. Abre pelo Chrome ou Safari."));
-   return ()=>{active=false};
+   return ()=>{active=false;observer?.disconnect()};
  },[config]);
  return <div className="provider03"><div ref={host}/>{msg&&<small role="status">{msg}</small>}</div>
 }
