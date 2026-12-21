@@ -97,7 +97,8 @@ export function rights(d, role, mid) {
     manage: admin || director,
     call: admin || director || role === "Escrivão",
     boards: admin || (p.boards ?? director),
-    secretary: admin || (p.secretary ?? (director || role === "Escrivão")),
+    secretary: admin || office === "Escrivão / Secretário" || ["Mestre Conselheiro","Primeiro Conselheiro","Segundo Conselheiro"].includes(office),
+    hospital: admin || office === "Hospitaleiro" || ["Mestre Conselheiro","Primeiro Conselheiro","Segundo Conselheiro"].includes(office),
   };
 }
 export function view(d, role, mid, r) {
@@ -362,7 +363,7 @@ export function mutate(d, b, r, mid, email) {
     d.settings.policies ??= {};
     d.settings.policies[v.position] = {
       boards: !!v.boards,
-      secretary: !!v.secretary,
+
     };
   } else if (op === "billing") {
     check(r.finance);

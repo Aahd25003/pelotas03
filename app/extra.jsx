@@ -1,3 +1,4 @@
+import {SecretaryDesk} from "./Offices.jsx";
 import {Journey,Pass03} from './Journey.jsx';
 import {Exports,BinAction,Trash} from "./archive";
 import {attendanceReport,backupReport} from "./reports.js";
@@ -974,6 +975,8 @@ export function Finance() {
     [month, H] = useState(monthNow());
   if (!r.manage) return null;
   return (
+    <>
+    {r.finance&&!r.secretary&&<Generator financialOnly/>}
     <section>
       <header>
         <h2>Prestação de contas</h2>
@@ -1017,12 +1020,12 @@ export function Finance() {
           {r.finance && <Edit k="budgets" x={x} />}
         </div>
       ))}
-    </section>
+    </section></>
   );
 }
-function Generator(){
+function Generator({financialOnly=false,initial,close}){
   const {d,r,run,setPaper}=use();
-  const [f,F]=useState({kind:"Ata",title:"",event:"",member:"",recipient:"",month:monthNow(),notes:"",signer:"",office:""});
+  const [f,F]=useState({kind:financialOnly?kinds[6]:"Ata",title:"",event:initial?.id||"",member:"",recipient:"",month:monthNow(),notes:"",signer:"",office:""});
   const [text,T]=useState(""),[msg,M]=useState(""),[saving,S]=useState(false);
   const declaration=f.kind===kinds[4],certificate=f.kind===kinds[5],finance=f.kind===kinds[6];
   const sources=declaration?d.lists.filter(x=>x.date<=today()):[...d.lists,...d.events];
@@ -1035,27 +1038,30 @@ function Generator(){
     S(true);
     try{
       if(await run("record",doc,null,"docs")){
+        if(close){close(true,f.kind==="Ata"?event:null);return}
         T("");M("Documento numerado. Abra o primeiro item da biblioteca para baixar a versão final.");
         F({...f,title:"",event:"",member:"",recipient:"",notes:""});
       }
     }finally{S(false)}
   }
   return <section className="gen03">
-    <h2>Gerador de documentos</h2>
-    <p>Escolha o modelo, confira os dados e revise o texto antes de numerar.</p>
+    <div className="officeLine"><h2>{text?"Revisar documento":financialOnly?"Prestação de contas":"Novo documento"}</h2>
+    {close&&<button disabled={saving} onClick={()=>{if(!(text||f.notes||f.title||f.recipient||f.signer||f.office||f.member)||confirm("Descartar este rascunho?"))close(false)}}>Cancelar</button>}</div>
+    <p>{text?"Confira o texto antes de salvar.":"Escolha o modelo e preencha os dados. A numeração é automática ao salvar."}</p>
     {!text?<form className="plain" onSubmit={e=>{
       e.preventDefault();
-      try{const v=compose(d,r,{...f,title:doc.title});T(v);M("")}catch(err){M(err.message)}
+      try{const v=compose(d,r,{...f,title:doc.title});T(v);M("");window.scrollTo(0,0)}catch(err){M(err.message)}
     }}>
       <label>Modelo<select value={f.kind} onChange={e=>change({kind:e.target.value,member:"",event:"",notes:"",title:"",recipient:""})}>
-        {kinds.filter(k=>k!==kinds[6]||r.finance).map(k=><option key={k}>{k}</option>)}
+        {kinds.filter(k=>financialOnly?k===kinds[6]:k!==kinds[6]||r.finance).map(k=><option key={k}>{k}</option>)}
       </select></label>
-      {input("title",f.kind==="Ofício"?"Assunto":"Título",event?.name||f.kind)}
+
       {finance?<label>Mês de referência<input type="month" required value={f.month} onChange={e=>change({month:e.target.value})}/></label>:
       <label>{declaration?"Chamada realizada":"Chamada ou evento (opcional)"}<select required={declaration} value={f.event} onChange={e=>change({event:e.target.value,member:""})}>
         <option value="">Selecionar</option>
         {sources.map(x=><option key={x.id} value={x.id}>{d.lists.includes(x)?"Chamada":"Agenda"} · {when(x.date)} · {x.name}</option>)}
       </select></label>}
+      {input("title",f.kind==="Ofício"?"Assunto":"Título (opcional)",event?.name||f.kind)}
       {f.kind==="Ofício"&&input("recipient","Destinatário")}
       {(certificate||declaration)&&<label>{certificate?"Homenageado":"Membro presente"}<select required value={f.member} onChange={e=>change({member:e.target.value})}>
         <option value="">Selecionar membro</option>
@@ -1063,9 +1069,10 @@ function Generator(){
       </select></label>}
       <label className="span03">{certificate?"Motivo da homenagem":f.kind==="Ata"?"Pauta, deliberações e encerramento":"Texto complementar"}
         <textarea maxLength={12000} value={f.notes} onChange={e=>change({notes:e.target.value})} placeholder="Inclua somente informações conferidas."/></label>
+      <details className="span03 officeFold"><summary>Assinatura opcional</summary>
       {input("signer","Nome para assinatura","Opcional")}
-      {input("office","Cargo","Opcional")}
-      <button className="primary span03"><FileText/>Preparar minuta</button>
+      {input("office","Cargo","Opcional")}</details>
+      <button className="primary span03"><FileText/>Revisar documento</button>
     </form>:<>
       <small>{numberLine(doc)} · {doc.title}</small>
       <label>Revisão final<textarea disabled={saving} style={{minHeight:280}} value={text} onChange={e=>T(e.target.value||" ")}/></label>
@@ -1081,6 +1088,9 @@ function Generator(){
 }
 
 function Secretary() {
+  const [draftForm,setDraftForm]=useState(null),[savedDoc,setSavedDoc]=useState(null),[query,search]=useState("");
+  function start(event){setSavedDoc(null);setDraftForm(event||{});window.scrollTo(0,0)}
+  function close(saved,event){setDraftForm(null);if(saved){search("");setSavedDoc({event})}window.scrollTo(0,0)}
   const { d, r, state, save, go, setPaper, run } = use();
   const [notes, N] = useState(""),
     [kind, K] = useState("Ata"),
@@ -1145,16 +1155,19 @@ function Secretary() {
       L(false);
     }
   }
+  const docs=d.docs.filter(x=>[x.title,x.kind,x.serial].join(" ").toLowerCase().includes(query.trim().toLowerCase()))
+  if(r.secretary&&draftForm)return <Generator initial={draftForm} close={close}/>
   return (
     <>
-      {r.secretary && <Generator/>}
+      {r.secretary&&savedDoc&&<section role="status"><b>Documento salvo e numerado.</b>
+      {savedDoc.event&&d.events.some(e=>e.id===savedDoc.event.id)&&<button onClick={()=>go(15,savedDoc.event)}>Vincular ata à reunião</button>}
+      <button onClick={()=>document.getElementById("officeDocs")?.scrollIntoView()}>Ver na biblioteca</button></section>}
+      {r.secretary && <SecretaryDesk key={d.term} d={d} go={go} startDoc={start}/>}
       {r.secretary && (
-        <section>
-          <h2>Secretaria inteligente</h2>
-          <p>
-            Prepare uma minuta ou use Comando para criar uma reunião, uma lista
-            independente e um informativo em uma só confirmação.
-          </p>
+        <details className="officeFold">
+          <summary>Assistente de redação e relatórios</summary>
+          <section>
+          <p>Prepare minutas e relatórios com os dados do portal.{r.manage?" Use Comando para criar uma reunião, chamada e informativo juntos.":""}</p>
           <div className="actions">
             <select
               value={kind}
@@ -1381,15 +1394,17 @@ function Secretary() {
               </div>
             </>
           )}
-        </section>
+        </section></details>
       )}
       <section>
-        <h2>Biblioteca de documentos</h2>
-        {r.secretary && <Editor kind="docs" label="Novo documento" />}
+        <h2 id="officeDocs">Biblioteca de documentos</h2>
+        {d.docs.length>0&&<label>Buscar na biblioteca<input type="search" value={query} onChange={e=>search(e.target.value)} placeholder="Título, tipo ou número"/></label>}
+        {r.secretary && <Editor kind="docs" label="Arquivar texto pronto" />}
+        {!!d.docs.length&&!docs.length&&<p>Nenhum documento encontrado.</p>}
         {!d.docs.length && (
           <p>Não há documentos disponíveis para seu perfil.</p>
         )}
-        {d.docs.map((x) => (
+        {docs.map((x) => (
           <div className="record" key={x.id}>
             <small>
               {x.kind} {x.serial} · {x.level} {x.term && " · Gestão " + x.term}
@@ -1711,7 +1726,7 @@ function Config() {
           >
             {[
               ["boards", "Gerenciar comissões"],
-              ["secretary", "Acessar a secretaria e seus documentos restritos"],
+
             ].map(([k, t]) => (
               <label key={k} className="consent">
                 <input
@@ -1719,7 +1734,7 @@ function Config() {
                   name={k}
                   defaultChecked={
                     policy[k] ??
-                    (director || (k === "secretary" && pos === positions[5]))
+                    director
                   }
                 />
                 {t}
@@ -1736,7 +1751,7 @@ function Finder() {
   const { d, labels, go, alerts, page, r, setPaper } = use(),
     [q, Q] = useState("");
   const all = [
-    ...labels.flatMap((n, i) => (!n || (i===16&&!r.triad) || (i === 6 && !r.admin) ? [] : [[n, i]])),
+    ...labels.flatMap((n, i) => (!n || (i===19&&!r.hospital) || (i===18&&!r.council) || (i===16&&!r.triad) || (i === 6 && !r.admin) ? [] : [[n, i]])),
     ...d.members.map((m) => [m.name + " · " + (m.lodge||m.demolay||m.status), 7, m]),
     ...d.events.map((e) => [when(e.date) + " · " + e.name, 2, e]),
     ...d.lists.map((e) => [when(e.date) + " · " + e.name, 3]),

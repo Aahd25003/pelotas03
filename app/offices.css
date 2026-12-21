@@ -1,0 +1,31 @@
+.office03{min-width:0;overflow-wrap:anywhere}
+.officeBanner,.officeLine,.officeLink{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.officeLine,.officeLink{justify-content:space-between}
+.office03 .officeBanner{background:linear-gradient(115deg,#10263f,#164868);padding:clamp(18px,3vw,30px);border-radius:17px;color:white;border-bottom:3px solid #d6b36b}
+.officeBanner>div{flex:1 1 165px}
+.office03 .officeBanner h2{color:white;margin:4px 0 0;font-size:clamp(19px,3vw,25px)}
+.officeBanner>svg{width:30px;height:30px;color:#ebce94}
+.office03 .officeBanner small{color:#ebce94;letter-spacing:1px;font-weight:700}
+.office03 .officeBanner button{background:#f3d598;color:#132846;padding:12px 16px}
+.officeMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:10px;margin:16px 0}
+.officeMetrics>div{background:var(--wash,#f0f5fa);padding:15px;border-radius:14px;display:grid;align-content:space-between;gap:7px}
+.officeMetrics b{font-size:20px}
+.office03 .officeLink{width:100%;text-align:left;border-top:1px solid var(--line,#dce5ee);padding:14px 5px}
+.officeLink span{flex:1}
+.office03 .gcForm>*,.office03 .gcForm label>*{min-width:0;max-width:100%}
+.office03 .gcForm label>*{width:100%}
+.office03 section{margin-top:14px}
+.dark .officeMetrics>div{background:#172f47;color:#eff6ff}
+@media(max-width:540px){.officeMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}.officeMetrics>div:last-child:nth-child(odd){grid-column:1/-1}.officeBanner button{width:100%;justify-content:center}}
+.gc03.office03 form.gcForm{min-width:0;width:100%;max-width:100%;margin-inline:0}
+.officeFold{margin:12px 0;border:1px solid var(--line,#dbe4ee);border-radius:14px;background:var(--paper,#fff);padding:0 15px;min-width:0}
+.officeFold>summary{padding:15px 0;font-weight:700;cursor:pointer;line-height:1.4}
+.officeFold[open]{padding-bottom:14px}
+.officeFold label{display:grid;gap:6px;min-width:0;margin-bottom:10px}
+.officeFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:12px}
+.officePending{padding:14px 0;border-top:1px solid var(--line,#dbe4ee);display:grid;gap:8px}
+.dark .officeFold{background:#152b43;color:#eaf2fe}
+#officeDocs{scroll-margin-top:82px}
+.office03 .officeFold,.gen03 .officeFold{margin:0}
+.office03>.officeFold{margin:14px 0}
+.office03 form.gcForm input,.office03 form.gcForm select,.office03 form.gcForm textarea{min-width:0;width:100%;max-width:100%}

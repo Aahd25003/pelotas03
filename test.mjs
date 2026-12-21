@@ -103,6 +103,9 @@ import {personalHome} from './app/home.js';
  try{
   for(const [position,status,role,call,finance,council] of [
     ['Sem cargo','Ativo','Membro',false,false,false],
+    ['Hospitaleiro','Ativo','Membro',false,false,false],
+    ['Hospitaleiro','Sênior','Membro',false,false,false],
+    ['Orador','Ativo','Membro',false,false,false],
     ['Escrivão / Secretário','Ativo','Escrivão',true,false,false],
     ['Tesoureiro','Ativo','Diretoria',true,true,false],
     ['Mestre Conselheiro','Ativo','Diretoria',true,false,true],
@@ -116,14 +119,45 @@ import {personalHome} from './app/home.js';
    Object.assign(d.members[0],{position,status});
    d.members.push({...d.members[0],id:'other',name:'Outro membro',demolay:'222',position:'Sem cargo',status:'Ativo'});
    d.money=[{id:'fee',type:'Mensalidade',member:'other',value:10,paid:'Pendente',proof:'private.pdf',date:'2027-02-01',month:'2027-02'}];
-   d.docs=[{id:'restricted',level:'Administrador',text:'private'}];
+   d.docs=[{id:'restricted',level:'Administrador',text:'private'},{id:'minutes',level:'Secretaria',kind:'Ata',date:'2026-12-19',text:'Ata interna'}];
    d.lists=[{id:'L',name:'Chamada',date:'2026-12-13',marks:{other:'Ausente',[id]:'Presente'}}];
    restore.run(JSON.stringify(d));
    const data=await (await api()).json();
    assert.equal(data.role,role);
    assert.deepEqual([data.rights.call,data.rights.finance,data.rights.council],[call,finance,council]);
+   const hospital=council||(position==='Hospitaleiro'&&status==='Ativo')
+   const secretary=council||role==='Escrivão'
+   assert.equal(data.rights.hospital,hospital)
+   assert.equal(data.rights.secretary,secretary)
+   assert.equal((await getPath('secretary=1')).status,secretary?200:403)
+   const area=await getPath('hospital=1')
+   assert.equal(area.status,hospital?200:403)
+   const writeHospital=payload=>worker.fetch(req('/api?hospital=1',session,payload),env)
+   if(!hospital)assert.equal((await writeHospital({action:'save'})).status,403)
+   if(position==='Hospitaleiro'&&hospital){
+     const {version,term}=await area.json()
+     const item={id:'',title:'Campanha de Natal',owner:'Hospitaleiro',date:'2026-12-20',status:'Concluído',event:'',list:'L',people:'12',hours:'4',amount:'32.50',institution:'Instituição',goods:'12 caixas',proof:'',notes:'Entrega realizada'}
+     const save={term,version,action:'save',item}
+     assert.equal((await writeHospital({...save,item:{...item,amount:'-1'}})).status,400)
+     const created=await writeHospital(save)
+     assert.equal(created.status,200)
+     const result=await created.json()
+     assert.equal(result.items.length,1)
+     assert.equal(result.items[0].institution,'Instituição')
+     assert.equal(result.items[0].list,'L')
+     assert.equal((await writeHospital({action:'remove',term,version:result.version,id:result.items[0].id,confirm:''})).status,400)
+     assert.equal((await writeHospital(save)).status,409)
+     assert.equal((await writeHospital({...save,version:result.version,item:{...result.items[0],hours:'6'}})).status,200)
+   }
+   if(council){
+     const board=(await (await getPath('council=1')).json()).board
+     assert.equal(board.items.find(x=>x.kind==='Filantropia').hours,'6')
+     const report=councilSummary(d,board,board.start,board.end).report
+     assert.equal(report.tabs.find(t=>t.name==='Hospitalaria').rows.length,1)
+     assert.ok(report.tabs.some(t=>t.name==='Secretaria'))
+   }
    assert.equal(data.data.access.length,0);
-   assert.equal(data.data.docs.length,0);
+   assert.deepEqual(data.data.docs.map(x=>x.id),secretary?['minutes']:[]);
    assert.equal(data.data.money.some(m=>m.proof==='private.pdf'),finance);
    assert.equal(!!data.data.lists[0].marks.other,call);
    if(!finance)assert.equal((await getPath('file=private.pdf')).status,403);
@@ -138,7 +172,7 @@ import {personalHome} from './app/home.js';
      copy.money.find(x=>x.id==='fee').member=id;
      assert.equal((await api({data:copy,rev:data.rev})).status,400);
    }
-   if(process.env.UI_FIXTURE&&status==='Ativo')fs.writeFileSync('/tmp/home-'+(council?'council':role)+'.json',JSON.stringify(data));
+   if(process.env.UI_FIXTURE&&status==='Ativo')fs.writeFileSync('/tmp/home-'+(council?'council':position==='Hospitaleiro'?'hospital':role)+'.json',JSON.stringify(data));
   }
   const blocked=structuredClone(base);blocked.members[0].status='Inativo';
   restore.run(JSON.stringify(blocked));assert.equal((await api()).status,403);
@@ -151,7 +185,7 @@ import {personalHome} from './app/home.js';
  const h=personalHome(data,id,Date.parse('2027-02-01T12:30:00-03:00'),'2027-02-01');
  assert.equal(h.meeting.name,'Reunião ordinária');assert.equal(h.events.length,1);
  assert.equal(h.total,10);assert.equal(h.birthdays.length,1);assert.equal(h.a.length,0);
- console.log('OK: início personalizado, sete perfis, inativo e permissões do servidor');
+ console.log('OK: início personalizado, dez perfis e áreas por cargo, inativo e permissões do servidor');
 }
 import {allowedEndpoint,daily,due,broadcast,recipients} from './push.js';
 import vm from 'node:vm';

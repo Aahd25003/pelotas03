@@ -7,7 +7,7 @@ export const foot="Ordem DeMolay   •   Pelotas, RS";
 const cash=c=>(c/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 export function compose(d,r,f){
   const {kind,title,recipient,notes,month,signer,office}=f;
-  if(!r.secretary||!kinds.includes(kind))throw Error("Acesso restrito.");
+  if((!r.secretary&&!(r.finance&&kind===kinds[6]))||!kinds.includes(kind))throw Error("Acesso restrito.");
   const event=[...d.lists,...d.events].find(x=>x.id===f.event);
   const member=d.members.find(x=>x.id===f.member);
   const details=event?[event.name,when(event.date),event.time,event.place].filter(Boolean).join(" · "):"";

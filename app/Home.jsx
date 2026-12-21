@@ -89,6 +89,7 @@ export function Home({state,go,day,clock,agenda,open}){
       {r.admin&&<button onClick={()=>go(1)}><Users/>Solicitações de acesso ({state.requests?.length||0})</button>}
       {r.call&&<button onClick={()=>go(3)}>Fazer chamada</button>}
       {r.finance&&<button onClick={()=>go(5)}>Tesouraria</button>}
+      {r.hospital&&<button onClick={()=>go(19)}>Hospitalaria</button>}
       {r.secretary&&<button onClick={()=>go(11)}>Secretaria</button>}
       {me&&<button onClick={()=>go(7)}>Minha carteirinha</button>}
       <button onClick={()=>go(4)}>Perguntar à IA</button>

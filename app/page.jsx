@@ -1,3 +1,4 @@
+import {Hospital} from "./Offices.jsx";
 import {Home} from "./Home.jsx";
 import {Council} from "./Council.jsx";
 import {Exports} from "./archive";
@@ -57,10 +58,11 @@ import {
   Download,
   Check,
   Landmark,
+  HeartHandshake,
 } from "lucide-react";
 import { Meeting, CloudSetup, Assistant, Importer } from "./panels";
 import { positions, syncRole, validate, balance } from "./permissions";
-const labels = [
+const pageLabels = [
     "Visão geral",
     "Gestão de membros",
     "Calendário",
@@ -80,6 +82,7 @@ const labels = [
     "Pendências mensais",
     "Minhas mensalidades",
     "Painel da Gestão",
+    "Hospitalaria",
   ],
   icons = [
     LayoutDashboard,
@@ -101,6 +104,7 @@ const labels = [
     ClipboardCheck,
     Wallet,
     Landmark,
+    HeartHandshake,
   ],
   keys = ["", "members", "events", "", "", "money", "access"],
   sing = ["", "membro", "evento", "", "", "lançamento", "acesso"];
@@ -377,6 +381,7 @@ export default function App() {
       d.members.find((m) => m.id === id)?.name || "Membro removido",
     cash = edit ? balance(d) : d.balance;
   const r = state.rights,
+    labels = pageLabels.map((v,i)=>i===11&&!r.secretary?"Documentos":v),
     alerts = notifications(d, r, mid, state.requests);
   async function perform(body) {
     if (busy) return false;
@@ -810,7 +815,9 @@ export default function App() {
         {r.council&&nav(18)}
         {r.triad&&nav(16)}
         <label>Ferramentas</label>
-        {[11, 5, 4].map(nav)}
+        {nav(11)}
+        {r.hospital&&nav(19)}
+        {[5, 4].map(nav)}
         <hr />
         {nav(7)}
         {nav(12)}
@@ -1278,13 +1285,11 @@ export default function App() {
                 Aprove a ficha enviada pela conta do membro. Para vincular manualmente, use o Gmail verificado dele.
               </p>
               <p>
-                O administrador gerencia os membros. Conselheiros e Tesoureiro
-                recebem acesso à diretoria e ao caixa. Orador e Hospitaleiro têm
-                acesso de membro. Mudanças de cargo atualizam os acessos
-                vinculados. O Escrivão gerencia listas independentes do
-                calendário. Só o Tesoureiro e o administrador editam o caixa.
-                Membros consultam agenda, cadastro dos membros, saldo e seus
-                próprios registros.
+                O Hospitaleiro gerencia a Hospitalaria. O Escrivão / Secretário gerencia a Secretaria e as chamadas.
+                Os três conselheiros acessam as duas áreas e os relatórios da gestão.
+                Administradores acessam as duas áreas. Apenas o Tesoureiro e administradores editam o caixa.
+                Os demais membros podem consultar documentos públicos.
+
               </p>
               <div className="row">
                 <ShieldCheck /> {email} · Administrador
@@ -1307,6 +1312,7 @@ export default function App() {
 
         {page===16&&r.triad&&<Monthly {...{state,go,open}}/>}
         {page===18&&r.council&&<Council initialTab={councilTab} key={d.term} d={d} go={go}/>}
+        {page===19&&(r.hospital?<Hospital key={d.term+state.email} d={d} go={go} council={r.council}/>:<p>Acesso restrito à Hospitalaria.</p>)}
         {page===17&&<MyFees d={d} mid={mid}/>}
         {page>=16?null:page===15?<Gatherings {...{d,r,run,open,go,setPaper,busy}} selected={meeting} choose={id=>{chooseMeeting(id);window.scrollTo(0,0)}}/>:<Extra />}
       </main>
