@@ -3,6 +3,7 @@ import {council} from "./council.js";
 import {promote,archiveAwards,anniversary} from '../trajectory.js';
 // @ts-nocheck
 import { ensureWeekly, changes, period } from "./weekly.js";
+import {hospital} from "./hospital.js";
 import { grades,memberCategory,validCohort, registration, unpack } from "../registration";
 import {broadcast} from "../../push.js";
 import {monthly,digest,safeOrder} from "../monthly.js";
@@ -166,6 +167,14 @@ export async function handle(req,env,u) {
       return response({text})
     }catch{return response({offline:true})}
   }
+  if(params==="?secretary=1"){
+    if(!get||!r.secretary)return fail(403);
+    await db.prepare("CREATE TABLE IF NOT EXISTS council03(term TEXT PRIMARY KEY,version INTEGER,data TEXT)").run();
+    const saved=await db.prepare("SELECT data FROM council03 WHERE term=?").bind(d.term).first();
+    const [start,end]=bounds(d.term),board=saved?JSON.parse(saved.data):{start,end};
+    return response({term:d.term,start:board.start,end:board.end});
+  }
+  if(params==="?hospital=1")return hospital(db,d,r,get,body,rev);
   if(url.searchParams.has("council"))return council(db,d,r,get,body,rev,url.searchParams.get("previous"),url.searchParams.has("home"));
   if(get&&params==="?featured")return response({featured:d.featured?.until>=today()?d.featured:null});
   if(!get&&body.action==="monthlySummary"){

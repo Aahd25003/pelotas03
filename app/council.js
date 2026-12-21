@@ -1,3 +1,4 @@
+import {officeOverview,socialOverview} from "./offices.js"
 import {today,income,br,when} from './core.js'
 export const offices=['Mestre Conselheiro','Primeiro Conselheiro','Segundo Conselheiro']
 export const days=[
@@ -42,6 +43,8 @@ export function summary(d,board,a,b,now=today()){
  return {month,title,period,...rec}}).filter(x=>x.date?dated(x):timeline.some(([m])=>m.endsWith('-'+x.month)))
  const stats=[['Frequência',pct(rate(all))],['Chamadas com registros',calls.length],['Membros ativos hoje',people.filter(x=>x.status==='Ativo').length],['Eventos na agenda',events.length],['Iniciações',people.filter(x=>inRange(x.joined)).length],['Elevações',people.filter(x=>inRange(x.elevated)).length],['Entradas',br(sum(signed.filter(n=>n>0))/100)],['Saídas',br(-sum(signed.filter(n=>n<0))/100||0)],['Resultado do período',br(sum(signed)/100)],['Mensalidades pendentes',money.filter(x=>x.type==='Mensalidade'&&x.paid==='Pendente').length],['Filantropias concluídas',campaigns.length],['Beneficiados informados',sum(campaigns.map(x=>Number(x.people||0)))],['Dias cumpridos',required.filter(x=>x.status==='Concluído').length+' de '+required.length]]
  const tab=(name,cols,rows,widths)=>({name,cols,rows,widths,formats:{}})
+ const office=officeOverview(d,a,b),social=socialOverview(items.filter(x=>x.kind==='Filantropia'))
+ stats.push(...office.rows,...social.rows.slice(3))
  const tabs=[tab('Resumo',['Indicador','Resultado'],stats,[55,45]),
  tab('Evolução',['Mês','Frequência'],timeline.map(([m,v])=>[when(m),pct(v)]),[50,50]),
  tab('Frequência',['Membro','Grau atual','Presente','Ausente','Justificada','Frequência'],people.map(m=>[m.name,m.grade,...['Presente','Ausente','Justificada'].map(v=>m.marks.filter(x=>x===v).length),pct(rate(m.marks))]),[34,18,12,12,13,15]),
@@ -49,7 +52,9 @@ export function summary(d,board,a,b,now=today()){
  tab('Financeiro',['Data','Tipo','Descrição','Situação','Valor'],money.map(x=>[when(x.date),x.type,x.name,x.paid,br(Number(x.value))]),[16,20,30,16,18]),
  tab('Dias obrigatórios',['Dia','Período','Responsável','Situação'],required.map(x=>[x.title,x.period,x.owner,x.status||'Não planejado']),[30,30,20,20]),
  tab('Plano e legado',['Tipo','Atividade','Responsável','Data','Situação','Registro'],items.map(x=>[x.kind,x.title,x.owner,x.date?when(x.date):'',x.status,x.notes]),[16,24,17,14,15,30]),
- tab('Impacto social',['Campanha','Beneficiados','Horas','Arrecadação','Resultados'],campaigns.map(x=>[x.title,x.people,x.hours,br(+x.amount||0),x.notes]),[26,16,12,18,30])]
+ tab('Secretaria',['Indicador','Resultado'],office.rows,[65,35]),
+ social.tab,
+ social.impact]
  return {stats,alerts,people,timeline,events,calls,required,report:{title:'Painel da Gestão',subtitle:d.term+'   |   '+when(a)+' a '+when(b),tabs}}
 }
 

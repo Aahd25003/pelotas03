@@ -1,3 +1,4 @@
+import {SecretaryDesk} from "./Offices.jsx";
 import {Journey,Pass03} from './Journey.jsx';
 import {Exports,BinAction,Trash} from "./archive";
 import {attendanceReport,backupReport} from "./reports.js";
@@ -974,6 +975,8 @@ export function Finance() {
     [month, H] = useState(monthNow());
   if (!r.manage) return null;
   return (
+    <>
+    {r.finance&&!r.secretary&&<Generator financialOnly/>}
     <section>
       <header>
         <h2>Prestação de contas</h2>
@@ -1017,12 +1020,12 @@ export function Finance() {
           {r.finance && <Edit k="budgets" x={x} />}
         </div>
       ))}
-    </section>
+    </section></>
   );
 }
-function Generator(){
+function Generator({financialOnly=false}){
   const {d,r,run,setPaper}=use();
-  const [f,F]=useState({kind:"Ata",title:"",event:"",member:"",recipient:"",month:monthNow(),notes:"",signer:"",office:""});
+  const [f,F]=useState({kind:financialOnly?kinds[6]:"Ata",title:"",event:"",member:"",recipient:"",month:monthNow(),notes:"",signer:"",office:""});
   const [text,T]=useState(""),[msg,M]=useState(""),[saving,S]=useState(false);
   const declaration=f.kind===kinds[4],certificate=f.kind===kinds[5],finance=f.kind===kinds[6];
   const sources=declaration?d.lists.filter(x=>x.date<=today()):[...d.lists,...d.events];
@@ -1048,7 +1051,7 @@ function Generator(){
       try{const v=compose(d,r,{...f,title:doc.title});T(v);M("")}catch(err){M(err.message)}
     }}>
       <label>Modelo<select value={f.kind} onChange={e=>change({kind:e.target.value,member:"",event:"",notes:"",title:"",recipient:""})}>
-        {kinds.filter(k=>k!==kinds[6]||r.finance).map(k=><option key={k}>{k}</option>)}
+        {kinds.filter(k=>financialOnly?k===kinds[6]:k!==kinds[6]||r.finance).map(k=><option key={k}>{k}</option>)}
       </select></label>
       {input("title",f.kind==="Ofício"?"Assunto":"Título",event?.name||f.kind)}
       {finance?<label>Mês de referência<input type="month" required value={f.month} onChange={e=>change({month:e.target.value})}/></label>:
@@ -1147,6 +1150,7 @@ function Secretary() {
   }
   return (
     <>
+      {r.secretary && <SecretaryDesk key={d.term} d={d} go={go}/>}
       {r.secretary && <Generator/>}
       {r.secretary && (
         <section>
@@ -1384,7 +1388,7 @@ function Secretary() {
         </section>
       )}
       <section>
-        <h2>Biblioteca de documentos</h2>
+        <h2 id="officeDocs">Biblioteca de documentos</h2>
         {r.secretary && <Editor kind="docs" label="Novo documento" />}
         {!d.docs.length && (
           <p>Não há documentos disponíveis para seu perfil.</p>
@@ -1711,7 +1715,7 @@ function Config() {
           >
             {[
               ["boards", "Gerenciar comissões"],
-              ["secretary", "Acessar a secretaria e seus documentos restritos"],
+
             ].map(([k, t]) => (
               <label key={k} className="consent">
                 <input
@@ -1719,7 +1723,7 @@ function Config() {
                   name={k}
                   defaultChecked={
                     policy[k] ??
-                    (director || (k === "secretary" && pos === positions[5]))
+                    director
                   }
                 />
                 {t}
@@ -1736,7 +1740,7 @@ function Finder() {
   const { d, labels, go, alerts, page, r, setPaper } = use(),
     [q, Q] = useState("");
   const all = [
-    ...labels.flatMap((n, i) => (!n || (i===16&&!r.triad) || (i === 6 && !r.admin) ? [] : [[n, i]])),
+    ...labels.flatMap((n, i) => (!n || (i===19&&!r.hospital) || (i===18&&!r.council) || (i===16&&!r.triad) || (i === 6 && !r.admin) ? [] : [[n, i]])),
     ...d.members.map((m) => [m.name + " · " + (m.lodge||m.demolay||m.status), 7, m]),
     ...d.events.map((e) => [when(e.date) + " · " + e.name, 2, e]),
     ...d.lists.map((e) => [when(e.date) + " · " + e.name, 3]),
