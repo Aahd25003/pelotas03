@@ -45,6 +45,18 @@ const session=r.headers.getSetCookie()[0].split(';')[0];
 const api=async(body,s=session)=>worker.fetch(req('/api',s,body),env);
 assert.equal((await api(undefined,'')).status,401);
 assert.equal((await (await api()).json()).registration,true);
+{
+ const denied=await api(undefined,'');
+ assert.match(denied.headers.get('cache-control'),/no-store/);
+ const cross=req('/api',session,{action:'portal'});
+ cross.headers.set('origin','https://other.example');
+ assert.equal((await worker.fetch(cross,env)).status,403);
+ const page=await worker.fetch(req('/'),{ASSETS:{fetch:()=>new Response('test',{headers:{'Content-Type':'text/html'}})}});
+ assert.equal(page.headers.get('x-frame-options'),'DENY');
+ assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+ const loginStart=await worker.fetch(req('/auth/start'),env);
+ assert.ok(loginStart.headers.getSetCookie().length);
+}
 const signup={action:'apply',name:'Teste Local',code:'123',birthDate:'2010-12-05',joined:'2026-07-01',grade:'Iniciático',cohort:'2026/2',role:'Administrador'};
 for(const invalid of [{birthDate:''},{joined:''},{birthDate:'2009-02-29'},{joined:'2010-01-01'},{joined:'2099-12-31'}])
  assert.equal((await api({...signup,...invalid})).status,400);
@@ -80,6 +92,66 @@ assert.equal(admin.role,'Administrador');assert.equal(admin.requests.length,1);
 assert.equal((await api({action:'portal',op:'grant',rev:admin.rev,values:{email:sent.email,requestId:sent.requestId,member:'new'}})).status,200);
 sqlite.exec("UPDATE sessions SET email='teste@gmail.com',uid='google:123'");
 const member=await (await api()).json();assert.equal(member.data.members[0].birthDate,signup.birthDate);assert.equal(member.role,'Membro');assert.equal(member.data.members[0].position,'Sem cargo');
+import {personalHome} from './app/home.js';
+{
+ const raw=sqlite.prepare('SELECT data FROM chapter').get().data;
+ const base=JSON.parse(raw),id=member.mid;
+ const getPath=path=>worker.fetch(req('/api?'+path,session),env);
+ const restore=sqlite.prepare('UPDATE chapter SET data=?');
+ sqlite.exec('SAVEPOINT profiles');
+ try{
+  for(const [position,status,role,call,finance,council] of [
+    ['Sem cargo','Ativo','Membro',false,false,false],
+    ['Escrivão / Secretário','Ativo','Escrivão',true,false,false],
+    ['Tesoureiro','Ativo','Diretoria',true,true,false],
+    ['Mestre Conselheiro','Ativo','Diretoria',true,false,true],
+    ['Primeiro Conselheiro','Ativo','Diretoria',true,false,true],
+    ['Segundo Conselheiro','Ativo','Diretoria',true,false,true],
+    ['Segundo Conselheiro','Sênior','Membro',false,false,false]
+  ]){
+   const d=structuredClone(base);
+   d.term='2027/1';
+   d.access[0].role='Diretoria';
+   Object.assign(d.members[0],{position,status});
+   d.members.push({...d.members[0],id:'other',name:'Outro membro',demolay:'222',position:'Sem cargo',status:'Ativo'});
+   d.money=[{id:'fee',type:'Mensalidade',member:'other',value:10,paid:'Pendente',proof:'private.pdf',date:'2027-02-01',month:'2027-02'}];
+   d.docs=[{id:'restricted',level:'Administrador',text:'private'}];
+   d.lists=[{id:'L',name:'Chamada',date:'2026-12-13',marks:{other:'Ausente',[id]:'Presente'}}];
+   restore.run(JSON.stringify(d));
+   const data=await (await api()).json();
+   assert.equal(data.role,role);
+   assert.deepEqual([data.rights.call,data.rights.finance,data.rights.council],[call,finance,council]);
+   assert.equal(data.data.access.length,0);
+   assert.equal(data.data.docs.length,0);
+   assert.equal(data.data.money.some(m=>m.proof==='private.pdf'),finance);
+   assert.equal(!!data.data.lists[0].marks.other,call);
+   if(!finance)assert.equal((await getPath('file=private.pdf')).status,403);
+   for(const path of ['administrators','registrations','weekly=1','backup=1'])
+     assert.equal((await getPath(path)).status,403);
+   const home=await getPath('council=1&home=1');
+   assert.equal(home.status,council?200:403);
+   if(council)assert.deepEqual(Object.keys(await home.json()).sort(),['alerts','tasks','term']);
+   if(!call)assert.equal((await api({data:data.data,rev:data.rev})).status,403);
+   if(finance){
+     const copy=structuredClone(data.data);
+     copy.money.find(x=>x.id==='fee').member=id;
+     assert.equal((await api({data:copy,rev:data.rev})).status,400);
+   }
+   if(process.env.UI_FIXTURE&&status==='Ativo')fs.writeFileSync('/tmp/home-'+(council?'council':role)+'.json',JSON.stringify(data));
+  }
+  const blocked=structuredClone(base);blocked.members[0].status='Inativo';
+  restore.run(JSON.stringify(blocked));assert.equal((await api()).status,403);
+ }finally{sqlite.exec('ROLLBACK TO profiles; RELEASE profiles')}
+ const data={members:[{id,name:'Ana',birthday:'02-03',status:'Ativo'}],events:[
+  {name:'Reunião cancelada',status:'Cancelado',date:'2027-02-01'},
+  {name:'Reunião anterior',date:'2027-02-01',time:'09:00'},
+  {name:'Reunião ordinária',date:'2027-02-06',time:'14:00'},
+  {name:'Campanha',date:'2027-02-03'}],money:[{member:id,type:'Mensalidade',paid:'Pendente',value:10},{member:'other',type:'Mensalidade',paid:'Pendente',value:15}],lists:[{date:'2027-02-02',marks:{[id]:'Ausente'}}]};
+ const h=personalHome(data,id,Date.parse('2027-02-01T12:30:00-03:00'),'2027-02-01');
+ assert.equal(h.meeting.name,'Reunião ordinária');assert.equal(h.events.length,1);
+ assert.equal(h.total,10);assert.equal(h.birthdays.length,1);assert.equal(h.a.length,0);
+ console.log('OK: início personalizado, sete perfis, inativo e permissões do servidor');
+}
 import {allowedEndpoint,daily,due,broadcast,recipients} from './push.js';
 import vm from 'node:vm';
 {

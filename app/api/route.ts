@@ -74,9 +74,7 @@ export async function handle(req,env,u) {
   const role =
     row.owner === u.userId || manager || delegated
       ? "Administrador"
-      : link?.role === "Administrador"
-        ? "Membro"
-        : link?.role;
+      : link ? syncRole(d.members.find(m => m.id === mid)) : undefined;
   const upload = req.headers.get("content-type")?.startsWith("multipart/");
   const body = get || upload ? {} : await req.json();
   if(params==="?administrators"){
@@ -161,7 +159,7 @@ export async function handle(req,env,u) {
       return response({text})
     }catch{return response({offline:true})}
   }
-  if(url.searchParams.has("council"))return council(db,d,r,get,body,rev,url.searchParams.get("previous"));
+  if(url.searchParams.has("council"))return council(db,d,r,get,body,rev,url.searchParams.get("previous"),url.searchParams.has("home"));
   if(get&&params==="?featured")return response({featured:d.featured?.until>=today()?d.featured:null});
   if(!get&&body.action==="monthlySummary"){
     if(!r.triad)return fail(403);
@@ -332,9 +330,9 @@ export async function handle(req,env,u) {
     const file = url.searchParams.get("file"),
       backup = url.searchParams.get("backup");
     if (file) {
-      const photo = d.members.some((m) => m.photo === file),
+      const photo = d.members.some((m) => m.photo === file) && !d.money.some(x=>x.proof===file),
         proof = d.money.some(
-          (m) => m.proof === file && (finance || m.member === mid),
+          (m) => m.proof === file && (finance || (!!mid && m.type==="Mensalidade" && m.member === mid)),
         );
       if (!photo && !proof) return fail(403);
       const object = await env.BUCKET.get(file);
@@ -429,6 +427,7 @@ export async function handle(req,env,u) {
         : item.type==="Despesa" ? !finance : item.type!=="Mensalidade" || (!finance && item.member !== mid) || item.paid !== "Pendente")
     )
       return fail(403);
+    if(!file || typeof file.slice!=="function") return fail(400,"Selecione um arquivo.");
     const ext = {
       "image/jpeg": "jpg",
       "image/png": "png",
@@ -442,7 +441,7 @@ export async function handle(req,env,u) {
     if (
       !(
         (ext === "pdf" && magic.startsWith("%PDF-")) ||
-        (ext === "png" && magic.slice(1, 4) === "PNG") ||
+        (ext === "png" && magic.startsWith("\x89PNG\r\n\x1a\n")) ||
         (ext === "jpg" && head[0] === 255 && head[1] === 216) ||
         (ext === "webp" &&
           magic.startsWith("RIFF") &&
@@ -603,18 +602,31 @@ export async function handle(req,env,u) {
       body.confirm !== "APAGAR"
     )
       return fail(400, "Digite APAGAR para excluir o acesso.");
+    const previousEntries=new Map(d.money.map(x=>[x.id,x]));
+    if(finance && (new Set(data.money.map(x=>x.id)).size!==data.money.length ||
+      data.money.some(entry=>{
+        const old=previousEntries.get(entry.id);
+        return old?.proof && (old.member!==entry.member || old.type!==entry.type);
+      }))) return fail(400,"Confira lançamentos repetidos. Não é possível transferir um comprovante para outro titular ou tipo.");
     const base = update(d, data, role);
     next = {
       ...d,
       events: base.events.map(({ marks, ...e }) => e),
       lists: base.lists,
-      money: finance ? data.money : d.money,
+      money: finance ? data.money.map(({proof,...entry})=>{
+        // Only the upload endpoint can attach a file. Never transfer receipts between members.
+        const old=previousEntries.get(entry.id);
+        return old?.proof && old.member===entry.member && old.type===entry.type
+          ? {...entry,proof:old.proof} : entry;
+      }) : d.money,
     };
     if (admin) {
       Object.assign(next, {
         members: data.members.map(({ mentor,level,birthDate,holdSenior,autoSenior,pastAwards,...m }) => {
           const old = d.members.find((x) => x.id === m.id);
+          delete m.photo;
           if(old){
+            if(old.photo)m.photo=old.photo;
             for(const key of ["birthDate","holdSenior","pastAwards","autoSenior"])m[key]=old[key];
             if(old.birthDate)m.birthday=old.birthDate.slice(5);
           }

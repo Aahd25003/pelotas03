@@ -34,8 +34,8 @@ function Editor({rec,d,save,close,busy}){
  <div className="gcActions"><button disabled={busy} className="primary">Salvar</button><button type="button" onClick={close}>Cancelar</button></div>
  </form>
 }
-export function Council({d,go}){
- const [search,Search]=useState(''),[filter,Filter]=useState('');const [state,S]=useState(null),[err,E]=useState(''),[busy,B]=useState(false),[tab,T]=useState(0),[edit,F]=useState(null),[month,M]=useState(''),[focus,H]=useState(''),[kind,K]=useState(''),[owner,O]=useState(''),[grade,G]=useState(''),[cohort,C]=useState(''),[previous,P]=useState(null)
+export function Council({d,go,initialTab=0}){
+ const [search,Search]=useState(''),[filter,Filter]=useState('');const [state,S]=useState(null),[err,E]=useState(''),[busy,B]=useState(false),[tab,T]=useState(initialTab),[edit,F]=useState(null),[month,M]=useState(''),[focus,H]=useState(''),[kind,K]=useState(''),[owner,O]=useState(''),[grade,G]=useState(''),[cohort,C]=useState(''),[previous,P]=useState(null)
  useEffect(()=>{request().then(x=>{if(x.term!==d.term)throw Error('Atualize a gestão.');S(x)}).catch(e=>E(e.message))},[d.term])
  if(!state)return <section>{err||'Carregando a gestão…'}</section>
  const b=state.board,now=today(),range=months(b.start,b.end),all=summary(d,b,b.start,b.end)

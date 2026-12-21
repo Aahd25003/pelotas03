@@ -1,5 +1,5 @@
-import {bounds,months,summary} from '../council.js'
-export async function council(db,d,r,get,body,rev,previous=null){
+import {agenda,bounds,months,summary} from '../council.js'
+export async function council(db,d,r,get,body,rev,previous=null,home=false){
  const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private,no-store'}})
  if(!r.council)return reply({error:'Acesso exclusivo da Tríade.'},403)
  await db.prepare('CREATE TABLE IF NOT EXISTS council03(term TEXT PRIMARY KEY,version INTEGER,data TEXT)').run()
@@ -17,6 +17,13 @@ export async function council(db,d,r,get,body,rev,previous=null){
  }
  const row=await db.prepare('SELECT * FROM council03 WHERE term=?').bind(d.term).first()
  const [start,end]=bounds(d.term)
+ if(get&&home){
+  const board=row?JSON.parse(row.data):{start,end,items:[]}
+  const alerts=summary(d,board,board.start,board.end).alerts.length
+  const tasks=agenda(board).slice(0,3).map(({id,title,owner,date,gap,period,kind})=>
+    ({id,title,owner,date,gap,period,day:kind==='Dia obrigatório'}))
+  return reply({term:d.term,alerts,tasks})
+ }
  if(get)return reply({archives:(d.archives||[]).map(({term,rev})=>({term,rev})),term:d.term,version:row?.version||0,board:row?JSON.parse(row.data):{start,end,items:[]}})
  const b=body.board,valid=s=>typeof s==='string'&&/^20\d\d-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().startsWith(s)
  if(body.term!==d.term||body.version!==(row?.version||0))return reply({error:'Outra alteração foi salva. Reabra o painel.'},409)

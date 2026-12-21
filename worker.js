@@ -16,6 +16,28 @@ function bucket(db){
 }
 export default {
  async fetch(req,env,ctx){
+   const response=await servePortal(req,env,ctx);
+   const path=new URL(req.url).pathname;
+   const headers=new Headers(response.headers);
+   if(path==="/api" || path.startsWith("/auth/") || path==="/push" || path==="/reminders")
+     headers.set("Cache-Control","private, no-store");
+   headers.set("X-Content-Type-Options","nosniff");
+   headers.set("Referrer-Policy","strict-origin-when-cross-origin");
+   if(headers.get("Content-Type")?.includes("text/html")){
+     headers.set("X-Frame-Options","DENY");
+     headers.append("Content-Security-Policy","frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+   }
+   return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+ },
+ async scheduled(_,env){
+   // Always attempt both tasks, even if one service is unavailable.
+   const results=await Promise.allSettled([ensureWeekly(env.DB),daily(env),dailySenior(env.DB)]);
+   for(const result of results)if(result.status==="rejected")throw result.reason;
+   if((await results[1].value.json()).status==="retry")throw Error("Falha ao entregar lembretes");
+ }
+}
+
+async function servePortal(req,env,ctx){
  const url=new URL(req.url);
  try{
  if(url.pathname==="/push")return await pushRoute(req,env);
@@ -31,11 +53,4 @@ export default {
  if(['/instalar','/instalar/'].includes(url.pathname))return env.ASSETS.fetch(new Request(new URL('/',url),req));
  return env.ASSETS.fetch(req);
  }catch{return Response.json({error:'Serviço indisponível. Tente novamente.'},{status:503})}
- },
- async scheduled(_,env){
-   // Always attempt both tasks, even if one service is unavailable.
-   const results=await Promise.allSettled([ensureWeekly(env.DB),daily(env),dailySenior(env.DB)]);
-   for(const result of results)if(result.status==="rejected")throw result.reason;
-   if((await results[1].value.json()).status==="retry")throw Error("Falha ao entregar lembretes");
  }
-}

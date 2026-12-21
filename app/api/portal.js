@@ -88,7 +88,7 @@ export function rights(d, role, mid) {
     director = role === "Diretoria",
     m = d.members.find((x) => x.id === mid),
     office = m?.status === "Ativo" ? m.position : "Sem cargo";
-  const p = d.settings.policies?.[office] || {};
+  const p = m?.status === "Ativo" ? d.settings.policies?.[office] || {} : {};
   return {
     admin,
     council: !!mid && (admin||director) && ["Mestre Conselheiro","Primeiro Conselheiro","Segundo Conselheiro"].includes(office),
@@ -158,7 +158,7 @@ export function view(d, role, mid, r) {
     ),
     money: out.money.map((x) => {
       const { proof, ...other } = x;
-      return r.finance || x.member === mid ? x : r.triad&&x.type==="Despesa"?{...other,hasReceipt:!!proof}:other;
+      return r.finance || (mid && x.type==="Mensalidade" && x.member === mid) ? x : r.triad&&x.type==="Despesa"?{...other,hasReceipt:!!proof}:other;
     }),
   };
 }

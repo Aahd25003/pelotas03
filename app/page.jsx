@@ -1,3 +1,4 @@
+import {Home} from "./Home.jsx";
 import {Council} from "./Council.jsx";
 import {Exports} from "./archive";
 "use client";
@@ -6,13 +7,10 @@ import {Notices} from "./notices";
 import {Gatherings} from "./gatherings";
 import {InstallCard,PushWelcome} from "./mobile";
 import { eligible, validCohort } from "./registration";
-import { upcoming } from "./insights";
+
 import { norm } from "./reader";
 import { Entry } from "./entry";
 import {
-  Welcome,
-  MySpace,
-  Countdown,
   Portal,
   Apply,
   Extra,
@@ -112,28 +110,6 @@ const money = (n) =>
   fmt = (s, opt) => date(s).toLocaleDateString("pt-BR", opt),
   uid = () => crypto.randomUUID(),
   sort = (a, b) => (a.date + a.time).localeCompare(b.date + b.time);
-function Counter({ value }) {
-  const [n, set] = useState(value);
-  useEffect(() => {
-    if (
-      !value ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      set(value);
-      return;
-    }
-    const start = performance.now();
-    let id;
-    function frame(now) {
-      const t = Math.min(1, Math.max(0, (now - start) / 500));
-      set(Math.round(value * (1 - (1 - t) ** 3)));
-      if (t < 1) id = requestAnimationFrame(frame);
-    }
-    id = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(id);
-  }, [value]);
-  return n;
-}
 function AdminAccounts({email}){
   const [admins,setAdmins]=useState(null),[input,setInput]=useState(""),
     [busy,setBusy]=useState(false),[message,setMessage]=useState("");
@@ -179,6 +155,7 @@ function AdminAccounts({email}){
   </section>
 }
 export default function App() {
+  const [councilTab,setCouncilTab]=useState(0);
   const [clock, setClock] = useState(Date.now);
   useEffect(() => {
     const t = setInterval(() => setClock(Date.now()), 30000);
@@ -393,18 +370,10 @@ export default function App() {
     call = edit || role === "Escrivão",
     lists = [...d.lists].sort(sort),
     events = [...d.events].sort(sort),
-    next = events.filter((e) => upcoming(e, clock)),
+
     active = d.members.filter((m) => m.status === "Ativo"),
     name = (id) =>
       d.members.find((m) => m.id === id)?.name || "Membro removido",
-    marks = lists
-      .filter((e) => e.date <= today)
-      .flatMap((e) => Object.values(e.marks || {})),
-    pct = marks.length
-      ? Math.round(
-          (100 * marks.filter((x) => x === "Presente").length) / marks.length,
-        ) + "%"
-      : "—",
     cash = edit ? balance(d) : d.balance;
   const r = state.rights,
     alerts = notifications(d, r, mid, state.requests);
@@ -439,7 +408,8 @@ export default function App() {
       f.append(key, value);
     return perform(f);
   }
-  function go(i, obj) {
+  function go(i, obj, tab=0) {
+    setCouncilTab(i===18?tab:0);
     P(i);
     chooseMeeting(i===15?obj?.id||"": "");
     selectPerson(i === 7 ? obj?.id || "" : "");
@@ -862,7 +832,7 @@ export default function App() {
           <Tools />
         </div>
         {page===0&&<Featured pin={d.featured} go={go}/>}
-        {page===0&&<InstallCard compact install={install}/>}
+
         {pending?.owner===email && r.call && <section>
           <h2>Chamada pendente</h2>
           <p>{pending.conflict?"A lista mudou ou não foi possível salvar. Confere as marcações antes de reenviar.":"Mantém esta aba aberta. A sincronização é automática quando a internet voltar."}</p>
@@ -905,55 +875,8 @@ export default function App() {
         {err && !modal && <p className="error">{err}</p>}
         {!page && (
           <>
-            <Welcome events={next} />
-            <div className="stats metric03">
-              {[
-                [Users, "Membros ativos", active.length, 1],
-                [
-                  ClipboardCheck,
-                  call ? "Frequência geral" : "Minha frequência",
-                  pct,
-                  3,
-                ],
-                [CalendarDays, "Próximos eventos", next.length, 2],
-                [Wallet, "Saldo em caixa", money(cash), 5],
-              ]
-                .filter(([, , , i]) => i !== 3 || call)
-                .map(([Icon, t, v, i]) => (
-                  <button key={t} onClick={() => go(i)}>
-                    <span>
-                      <Icon />
-                    </span>
-                    <small>{t}</small>
-                    <h2>{typeof v === "number" ? <Counter value={v} /> : v}</h2>
-                  </button>
-                ))}
-            </div>
-            <Countdown events={next} />
-            <div className="homeGrid">
-              <section className="agenda03">
-                {header("Próximos eventos", 2)}
-                {next.length ? (
-                  agenda(next.slice(0, 4))
-                ) : (
-                  <>
-                    {" "}
-                    {empty("Nenhum evento agendado.")}
-                    {edit && btn(2, "Agendar evento")}
-                  </>
-                )}
-              </section>
-              <div className="homeRail">
-                <MySpace />
-                <button className="askV3" onClick={() => go(4)}>
-                  <Sparkles />
-                  <span>
-                    IA Pelotas 03<small>Consultar o assistente</small>
-                  </span>
-                  <ArrowRight />
-                </button>
-              </div>
-            </div>
+            <Home {...{state,go,clock,agenda,open}} day={today}/>
+            <InstallCard compact install={install}/>
           </>
         )}
         {page === 1 && admin && <JoinQueue />}
@@ -1391,7 +1314,7 @@ export default function App() {
         )}
 
         {page===16&&r.triad&&<Monthly {...{state,go,open}}/>}
-        {page===18&&r.council&&<Council key={d.term} d={d} go={go}/>}
+        {page===18&&r.council&&<Council initialTab={councilTab} key={d.term} d={d} go={go}/>}
         {page===17&&<MyFees d={d} mid={mid}/>}
         {page>=16?null:page===15?<Gatherings {...{d,r,run,open,go,setPaper,busy}} selected={meeting} choose={id=>{chooseMeeting(id);window.scrollTo(0,0)}}/>:<Extra />}
       </main>
