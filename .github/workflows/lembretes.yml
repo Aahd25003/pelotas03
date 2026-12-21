@@ -3,17 +3,32 @@ on:
   schedule:
     - cron: '23 12,15,18,21 * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/lembretes.yml', 'reminders.js']
 permissions: {}
 jobs:
   verificar:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
     timeout-minutes: 3
     steps:
-      - name: Verificar notificações em lotes
+      - name: Validar identidade e verificar prazos
         shell: bash
         run: |
+          set -euo pipefail
+          endpoint=https://pelotas03.pages.dev/reminders
+          token=$(curl --max-time 12 -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=https%3A%2F%2Fpelotas03.pages.dev%2Freminders" | jq -er .value)
+          echo "::add-mask::$token"
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            curl -fsS -X POST --max-time 15 -H "Authorization: Bearer $token" -H "X-Reminder-Check: 1" "$endpoint" | jq -e '.status == "verified"'
+            exit 0
+          fi
           for batch in {1..15}; do
-            response=$(curl --max-time 25 --retry 2 --fail --silent --show-error https://pelotas03.pages.dev/reminders)
+            response=$(curl -X POST -H "Authorization: Bearer $token" --max-time 25 --retry 2 --fail --silent --show-error "$endpoint")
             status=$(jq -r '.status' <<< "$response")
             case "$status" in
               ok|outside-window) exit 0 ;;

@@ -1,3 +1,4 @@
+import {guard} from "./guard.js";
 import {dailySenior} from "./app/trajectory.js";
 import {pushRoute,daily,broadcast,recipients} from "./push.js";
 import {auth,identity} from './auth.js';
@@ -16,16 +17,22 @@ function bucket(db){
 }
 export default {
  async fetch(req,env,ctx){
-   const response=await servePortal(req,env,ctx);
+   let response;
+   try{
+     const checked=await guard(req,env);
+     response=checked instanceof Response?checked:await servePortal(checked,env,ctx);
+   }catch{response=Response.json({error:"Serviço indisponível."},{status:503})}
    const path=new URL(req.url).pathname;
    const headers=new Headers(response.headers);
    if(path==="/api" || path.startsWith("/auth/") || path==="/push" || path==="/reminders")
      headers.set("Cache-Control","private, no-store");
    headers.set("X-Content-Type-Options","nosniff");
    headers.set("Referrer-Policy","strict-origin-when-cross-origin");
+   headers.set("Strict-Transport-Security","max-age=31536000");
+   headers.set("Permissions-Policy","camera=(), microphone=(), geolocation=()");
    if(headers.get("Content-Type")?.includes("text/html")){
      headers.set("X-Frame-Options","DENY");
-     headers.append("Content-Security-Policy","frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+     headers.append("Content-Security-Policy","frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self' https://accounts.google.com https://appleid.apple.com; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client https://appleid.cdn-apple.com; worker-src 'self' blob:; frame-src 'self' https://accounts.google.com https://appleid.apple.com");
    }
    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
  },
@@ -41,7 +48,10 @@ async function servePortal(req,env,ctx){
  const url=new URL(req.url);
  try{
  if(url.pathname==="/push")return await pushRoute(req,env);
- if(url.pathname==="/reminders"&&req.method==="GET"){await dailySenior(env.DB);return await daily(env);}
+ if(url.pathname==="/reminders"&&req.method==="POST"){
+   if(req.headers.get("x-reminder-check")==="1")return Response.json({status:"verified"});
+   await dailySenior(env.DB);return await daily(env);
+ }
  if(url.pathname.startsWith('/auth/'))return await auth(req,env);
  if(url.pathname==='/api'){
  if(!env.DB)return Response.json({error:"Configuração em andamento."},{status:503});
