@@ -18,3 +18,14 @@
 .dark .officeMetrics>div{background:#172f47;color:#eff6ff}
 @media(max-width:540px){.officeMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}.officeMetrics>div:last-child:nth-child(odd){grid-column:1/-1}.officeBanner button{width:100%;justify-content:center}}
 .gc03.office03 form.gcForm{min-width:0;width:100%;max-width:100%;margin-inline:0}
+.officeFold{margin:12px 0;border:1px solid var(--line,#dbe4ee);border-radius:14px;background:var(--paper,#fff);padding:0 15px;min-width:0}
+.officeFold>summary{padding:15px 0;font-weight:700;cursor:pointer;line-height:1.4}
+.officeFold[open]{padding-bottom:14px}
+.officeFold label{display:grid;gap:6px;min-width:0;margin-bottom:10px}
+.officeFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:12px}
+.officePending{padding:14px 0;border-top:1px solid var(--line,#dbe4ee);display:grid;gap:8px}
+.dark .officeFold{background:#152b43;color:#eaf2fe}
+#officeDocs{scroll-margin-top:82px}
+.office03 .officeFold,.gen03 .officeFold{margin:0}
+.office03>.officeFold{margin:14px 0}
+.office03 form.gcForm input,.office03 form.gcForm select,.office03 form.gcForm textarea{min-width:0;width:100%;max-width:100%}

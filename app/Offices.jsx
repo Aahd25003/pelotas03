@@ -15,7 +15,7 @@ async function request(payload){
 function Metrics({rows}){
  return <div className="officeMetrics">{rows.map(([key,value])=><div key={key}><small>{key}</small><b>{value}</b></div>)}</div>
 }
-export function SecretaryDesk({d,go}){
+export function SecretaryDesk({d,go,startDoc}){
  const [start,end]=bounds(d.term)
  const [range,setRange]=useState([start,end])
  useEffect(()=>{let alive=true
@@ -23,11 +23,12 @@ export function SecretaryDesk({d,go}){
  return ()=>{alive=false}},[d.term])
  const {rows,pending}=officeOverview(d,...range)
  return <section className="office03">
- <div className="officeBanner"><FileText/><div><small>GESTÃO {d.term}</small><h2>Expediente da Secretaria</h2></div></div>
- <Metrics rows={rows}/>
- <div className="officeLine"><h3>Atas a vincular</h3><button onClick={()=>go(3)}><ClipboardCheck/>Presenças</button></div>
+ <div className="officeBanner"><FileText/><div><small>GESTÃO {d.term}</small><h2>Documentos e atas</h2></div><button onClick={()=>startDoc()}><Plus/>Novo documento</button></div>
+ <div className="officeLine"><h3>Atas pendentes · {pending.length}</h3><button onClick={()=>go(3)}><ClipboardCheck/>Presenças</button></div>
  {!pending.length&&<p>Nenhuma reunião realizada sem ata neste período.</p>}
- {pending.map(x=><button key={x.id} className="officeLink" onClick={()=>go(15,x)}><span>{when(x.date)} · {x.name}</span><ArrowRight/></button>)}
+ {pending.map(x=><div key={x.id} className="officePending"><b>{x.name}</b><small>{when(x.date)}</small>
+ <div className="officeLine"><button className="primary" onClick={()=>startDoc(x)}>Criar ata</button><button onClick={()=>go(15,x)}>Vincular existente<ArrowRight/></button></div></div>)}
+ <details className="officeFold"><summary>Resumo da Secretaria</summary><Metrics rows={rows}/></details>
  <div className="officeLine"><button onClick={()=>go(15)}>Ver reuniões</button><button onClick={()=>document.getElementById('officeDocs')?.scrollIntoView()}>Biblioteca de documentos</button></div>
  </section>
 }
@@ -53,29 +54,32 @@ export function Hospital({d,go,council}){
  {msg&&<p role="status">{msg}</p>}
  {edit?<section><form className="gcForm" onSubmit={e=>{e.preventDefault();submit({action:'save',item:{...Object.fromEntries(new FormData(e.currentTarget)),id:edit.id}})}}>
  <h2>{edit.id?'Editar campanha':'Nova campanha'}</h2>
+ <small className="gcWide">Para começar, informe o nome e a data. Complete os resultados depois.</small>
  <label>Nome da ação<input name="title" required maxLength={120} defaultValue={edit.title}/></label>
- <label>Instituição atendida<input name="institution" maxLength={160} defaultValue={edit.institution}/></label>
+ <label>Instituição (opcional)<input name="institution" maxLength={160} defaultValue={edit.institution}/></label>
  <label>Data da ação<input type="date" name="date" min={start} max={end} required defaultValue={edit.date}/></label>
  {[['status','Situação',stages],['owner','Responsável',['Hospitaleiro','Tríade',...offices]]].map(([key,title,values])=><label key={key}>{title}<select name={key} defaultValue={edit[key]}>{values.map(x=><option key={x}>{x}</option>)}</select></label>)}
- {[['people','Pessoas beneficiadas'],['hours','Horas voluntárias'],['amount','Arrecadação (R$)']].map(([key,label])=><label key={key}>{label}<input name={key} type="number" min="0" step={key==='people'?1:0.01} defaultValue={edit[key]}/></label>)}
- {[['event','Evento',d.events],['list','Chamada',d.lists]].map(([key,label,options])=><label key={key}>{label}<select name={key} defaultValue={edit[key]}><option value="">Sem vínculo</option>{options.map(x=><option key={x.id} value={x.id}>{when(x.date)} · {x.name}</option>)}</select></label>)}
- <label className="gcWide">Doações e quantidades<input name="goods" maxLength={500} placeholder="Ex. 40 brinquedos e 12 cestas" defaultValue={edit.goods}/></label>
- <label className="gcWide">Comprovação (link HTTPS)<input type="url" name="proof" maxLength={800} placeholder="https://" defaultValue={edit.proof}/></label>
- <label className="gcWide">Resultados e próximos passos<textarea rows={4} maxLength={2400} name="notes" defaultValue={edit.notes}/></label>
+ <details className="gcWide officeFold" open={!!(edit.people||edit.hours||edit.amount||edit.goods)}><summary>Doações e resultados</summary>
+ <div className="officeFields">
+{[['people','Pessoas beneficiadas'],['hours','Horas voluntárias'],['amount','Arrecadação (R$)']].map(([key,label])=><label key={key}>{label}<input name={key} type="number" min="0" step={key==='people'?1:0.01} defaultValue={edit[key]}/></label>)} <label className="gcWide">Doações e quantidades<input name="goods" maxLength={500} placeholder="Ex. 40 brinquedos e 12 cestas" defaultValue={edit.goods}/></label></div></details>
+ <details className="gcWide officeFold"><summary>Evento e chamada</summary><div className="officeFields">
+ {[['event','Evento',d.events],['list','Chamada',d.lists]].map(([key,label,options])=><label key={key}>{label}<select name={key} defaultValue={edit[key]}><option value="">Sem vínculo</option>{options.map(x=><option key={x.id} value={x.id}>{when(x.date)} · {x.name}</option>)}</select></label>)}</div></details>
+ <details className="gcWide officeFold"><summary>Comprovação e anotações</summary>
+ <label className="gcWide">Comprovação (link HTTPS)<input type="url" name="proof" maxLength={800} placeholder="https://" defaultValue={edit.proof}/></label> <label className="gcWide">Resultados e próximos passos<textarea rows={4} maxLength={2400} name="notes" defaultValue={edit.notes}/></label></details>
  <small className="gcWide">Registre quantidades sem identificar beneficiários. A arrecadação informada não movimenta o caixa.</small>
  {err&&<p className="gcWide" role="alert">{err}</p>}
  <div className="gcActions gcWide"><button className="primary" disabled={busy}>Salvar campanha</button><button type="button" disabled={busy} onClick={()=>select(null)}>Cancelar</button>
  {edit.id&&<button type="button" disabled={busy} onClick={()=>{if(prompt('Digite APAGAR para excluir esta campanha dos relatórios e da Hospitalaria.')==='APAGAR')submit({action:'remove',id:edit.id,confirm:'APAGAR'})}}>Excluir</button>}</div>
  </form></section>:<>
- <Metrics rows={rows}/><p>Os totais de impacto consideram ações concluídas entre {when(start)} e {when(end)}. A arrecadação não altera o caixa.</p>
- <section><div className="gcActions"><label>Buscar<input type="search" placeholder="Ação, instituição ou responsável" value={query} onChange={e=>search(e.target.value)}/></label><label>Situação<select value={filter} onChange={e=>choose(e.target.value)}><option value="">Todas</option>{stages.map(x=><option key={x}>{x}</option>)}</select></label></div>
+ <Metrics rows={rows.slice(0,2)}/><details className="officeFold"><summary>Impacto social da gestão</summary><Metrics rows={rows.slice(2)}/><p>Ações concluídas entre {when(start)} e {when(end)}. A arrecadação não altera o caixa.</p></details>
+ <section>{!!items.length&&<div className="gcActions"><label>Buscar<input type="search" placeholder="Ação, instituição ou responsável" value={query} onChange={e=>search(e.target.value)}/></label><label>Situação<select value={filter} onChange={e=>choose(e.target.value)}><option value="">Todas</option>{stages.map(x=><option key={x}>{x}</option>)}</select></label></div>}
  {!visible.length&&<p>{items.length?'Nenhuma ação com esses filtros.':'Comece registrando uma campanha da gestão.'}</p>}
  {visible.map(x=><div key={x.id} className="gcItem"><div className="officeLine"><b>{x.title}</b><span>{x.status}</span></div>
  <p>{when(x.date)} · {x.owner} {x.institution&&'· '+x.institution}</p>
  <p>{x.people||0} beneficiados · {x.hours||0} h · {br(+x.amount||0)}</p>
  {x.goods&&<p>{x.goods}</p>}{x.notes&&<p style={{whiteSpace:'pre-wrap'}}>{x.notes}</p>}
  <div className="gcActions">{/^https:\/\//i.test(x.proof)&&<a href={x.proof} rel="noreferrer" target="_blank">Comprovação</a>}<button onClick={()=>select(x)}>Editar campanha</button></div></div>)}</section>
- <section><h2>Relatório da Hospitalaria</h2><Exports report={report} name="Hospitalaria-Pelotas03" label="Hospitalaria" technical={false}/>{council&&<button onClick={()=>go(18,null,4)}>Relatórios da gestão <ArrowRight/></button>}</section>
+ <details className="officeFold"><summary>Relatório da Hospitalaria</summary><Exports report={report} name="Hospitalaria-Pelotas03" label="Hospitalaria" technical={false}/>{council&&<button onClick={()=>go(18,null,4)}>Relatórios da gestão <ArrowRight/></button>}</details>
  </>}
  </div>
 }
