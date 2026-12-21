@@ -5,6 +5,7 @@ import {auth,identity} from './auth.js';
 import {DatabaseSync} from 'node:sqlite';
 import fs from 'node:fs';
 import worker from './dist/_worker.js';
+import {validMoney,quota} from './guard.js';
 const sqlite=new DatabaseSync(':memory:');
 sqlite.exec(fs.readFileSync('schema.sql','utf8'));
 const db = {
@@ -28,7 +29,15 @@ const db = {
     };
   },
   batch(stmts) {
-    return stmts.map((s) => s.run());
+    sqlite.exec('SAVEPOINT d1_batch');
+    try {
+      const result=stmts.map(s=>s.run());
+      sqlite.exec('RELEASE d1_batch');
+      return result;
+    } catch (err) {
+      sqlite.exec('ROLLBACK TO d1_batch; RELEASE d1_batch');
+      throw err;
+    }
   },
 };
 const {publicKey,privateKey}=await generateKeyPair('RS256');
@@ -677,6 +686,71 @@ import {agenda,isReminder} from './app/council.js'
    const copy=structuredClone(approved.data);copy.settings.enabled=true;copy.settings.start='2027-02';copy.settings.last='';
    chargeFees(copy,'2027-02');assert.ok(!copy.money.some(x=>x.member===m.id));
  }
+ const [first,secondMember]=await Promise.all(forms.map(async ([ck])=>{
+   const result=await api(undefined,ck);
+   assert.equal(result.status,200);
+   const profile=await result.json();
+   assert.equal((await worker.fetch(req('/api?administrators',ck),env)).status,403);
+   assert.equal((await worker.fetch(req('/api?weekly-check=1',ck),env)).status,403);
+   return profile.mid;
+ }));
+ assert.ok(first && secondMember && first!==secondMember);
+ assert.equal((await worker.fetch(req('/api?weekly-check=1',adminCookie),env)).status,200);
  console.log('OK: criação e recuperação, sessões, Apple simulada, Loja, Sênior, aprovação e mensalidades');
  }finally{sqlite.exec('ROLLBACK TO signup_cases; RELEASE signup_cases')}
+}
+
+{
+ const migration=fs.readFileSync('migrations/001_guard.sql','utf8');
+ sqlite.exec(migration);
+ sqlite.exec(migration);
+ const isolated=new DatabaseSync(':memory:');
+ isolated.exec(fs.readFileSync('schema.sql','utf8'));
+ isolated.exec(migration);
+ const taskEnv={DB:{prepare(sql){
+   const stmt=isolated.prepare(sql);
+   let args=[];
+   return {bind(...values){args=values;return this},first:()=>stmt.get(...args),
+     run:()=>({meta:stmt.run(...args)}),all:()=>({results:stmt.all(...args)})};
+ }},REMINDERS_TOKEN:crypto.randomUUID().replaceAll('-','').repeat(2)};
+ const call=(method,token)=>worker.fetch(new Request(origin+'/reminders',{
+   method,headers:token?{Authorization:'Bearer '+token}:{}
+ }),taskEnv);
+ assert.equal((await call('GET',taskEnv.REMINDERS_TOKEN)).status,403);
+ assert.equal((await call('POST')).status,403);
+ const result=await call('POST',taskEnv.REMINDERS_TOKEN);
+ assert.equal(result.status,200);
+ assert.ok(['outside-window','ok'].includes((await result.json()).status));
+ isolated.close();
+ assert.equal(await quota(db,'test','one',1),true);
+ assert.equal(await quota(db,'test','one',1),false);
+ assert.equal(await quota(db,'test','two',1),true);
+ const fee={id:'x',type:'Mensalidade',date:'2027-02-01',month:'2027-02',member:'a',paid:'Pago',value:10};
+ const check=entries=>validMoney(entries,new Map(),[{id:'a'}]);
+ assert.ok(check([fee]));
+ for(const invalid of [[null],null,[fee,{...fee,id:'b'}],[{...fee,value:1.123}],[{...fee,date:'2027-02-29'}]])assert.equal(check(invalid),false);
+ assert.equal((await api({action:'portal',op:'save',rev:1.2})).status,400);
+ assert.equal((await worker.fetch(req('/auth/google','',{credential:'a'.repeat(16001)}),env)).status,413);
+ console.log('OK: contas distintas, migração repetível, lembretes, cotas, financeiro e limites');
+}
+
+{
+ const old=db.prepare('SELECT rev FROM chapter WHERE id=1').first().rev;
+ assert.throws(()=>db.batch([
+   db.prepare('UPDATE chapter SET rev=rev+1 WHERE id=1'),
+   db.prepare('INSERT INTO chapter SELECT * FROM chapter WHERE id=1')
+ ]),/UNIQUE/);
+ assert.equal(db.prepare('SELECT rev FROM chapter WHERE id=1').first().rev,old);
+ for(const invalid of [
+   {action:'ask',cloud:'true',question:'Teste'},
+   {action:'calendar',year:2027,text:[]},
+   {action:'draft',text:'Teste',system:'extra'},
+   {action:'add',scope:'Brasil',name:{},text:'Teste'},
+   {action:'connect',token:'teste',free:1}
+ ])assert.equal((await api(invalid)).status,400);
+ const badPush=await worker.fetch(req('/push',session,{action:'status',endpoint:42}),env);
+ assert.equal(badPush.status,400);
+ assert.equal((await worker.fetch(req('/auth/logout'),env)).status,405);
+ for(const cookie of r.headers.getSetCookie())for(const name of ['Secure','HttpOnly','SameSite=Lax','Path=/'])assert.ok(cookie.includes(name));
+ console.log('OK: reversão de lote, entradas de IA, push, métodos e cookies');
 }

@@ -1,3 +1,4 @@
+import {quota,validMoney} from "../../guard.js";
 import {agenda,summary as councilSummary,bounds} from '../council.js';
 import {council} from "./council.js";
 import {promote,archiveAwards,anniversary} from '../trajectory.js';
@@ -44,13 +45,6 @@ export async function handle(req,env,u) {
   // Only the server clock and the persisted chapter determine what is due.
   let weeklyIssue = false;
   const params = new URL(req.url).search;
-  if(req.method==="GET" && !params) {
-    try { await ensureWeekly(db); } catch { weeklyIssue=true; }
-  }
-  if(req.method==="GET" && params==="?weekly-check=1") {
-    const current = await db.prepare("SELECT week FROM weekly_backups WHERE week=?").bind(period()).first();
-    return current ? response({status:"weekly-ok",week:current.week}) : fail(503,"Cópia pendente.");
-  }
   if (!u) return fail(401);
   const email = u.email.toLowerCase(),
     get = req.method === "GET",
@@ -122,6 +116,7 @@ export async function handle(req,env,u) {
       );
     }
     if (body.action === "apply") {
+      if(!await quota(db,"apply",u.userId,12))return fail(429);
       let info;
       try {
         info = registration(body);
@@ -146,6 +141,16 @@ export async function handle(req,env,u) {
   d.responses = reconcileResponses(d);
   const r = rights(d, role, mid),
     { admin, finance } = r;
+  if(req.method==="GET" && !params) {
+    try { await ensureWeekly(db); } catch { weeklyIssue=true; }
+  }
+  if(req.method==="GET" && params==="?weekly-check=1" && admin) {
+    const current = await db.prepare("SELECT week FROM weekly_backups WHERE week=?").bind(period()).first();
+    return current ? response({status:"weekly-ok",week:current.week}) : fail(503,"Cópia pendente.");
+  }
+  if(params==="?weekly-check=1")return fail(403);
+  if(upload&&!await quota(db,"files",u.userId,25))return fail(429);
+  if(!get&&["ask","calendar","draft","notice","connect","monthlySummary","councilBrief"].includes(body.action)&&!await quota(db,"ai",u.userId,24))return fail(429);
   const rev = row.rev;
   if(!get&&body.action==="councilBrief"){
     if(!r.council)return fail(403);
@@ -424,6 +429,8 @@ export async function handle(req,env,u) {
       kind = f.get("kind"),
       id = f.get("id"),
       file = f.get("file");
+    if(!["photo","proof"].includes(kind)||typeof id!=="string"||!id||id.length>128||
+      [...f.keys()].length!==4||["kind","file","id","rev"].some(k=>f.getAll(k).length!==1))return fail(400);
     if (Number(f.get("rev")) !== rev) return fail(409, "Recarregue a página.");
     const photo = kind === "photo",
       item = (photo ? d.members : d.money).find((x) => x.id === id);
@@ -623,6 +630,7 @@ export async function handle(req,env,u) {
       if(m.status!=="Ativo")m.position="Sem cargo";
     }
     const previousEntries=new Map(d.money.map(x=>[x.id,x]));
+    if(finance&&!validMoney(data.money,previousEntries,d.members))return fail(400,"Confira valores, datas e mensalidades duplicadas.");
     if(finance && (new Set(data.money.map(x=>x.id)).size!==data.money.length ||
       data.money.some(entry=>{
         const old=previousEntries.get(entry.id);

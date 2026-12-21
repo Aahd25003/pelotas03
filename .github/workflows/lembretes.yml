@@ -11,9 +11,12 @@ jobs:
     steps:
       - name: Verificar notificações em lotes
         shell: bash
+        env:
+          REMINDERS_TOKEN: ${{ secrets.REMINDERS_TOKEN }}
         run: |
+          test -n "$REMINDERS_TOKEN"
           for batch in {1..15}; do
-            response=$(curl --max-time 25 --retry 2 --fail --silent --show-error https://pelotas03.pages.dev/reminders)
+            response=$(curl -X POST -H "Authorization: Bearer $REMINDERS_TOKEN" --max-time 25 --retry 2 --fail --silent --show-error https://pelotas03.pages.dev/reminders)
             status=$(jq -r '.status' <<< "$response")
             case "$status" in
               ok|outside-window) exit 0 ;;
