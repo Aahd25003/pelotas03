@@ -598,7 +598,7 @@ import {agenda,isReminder} from './app/council.js'
    return extra=>auth(req('/auth/'+provider,ck,{credential,state:data.state,...extra}),cfg,publicKey,publicKey);
  }
  const cookieOf=res=>res.headers.getSetCookie()[0].split(';')[0];
- const email='sample03@example.org',password=crypto.randomUUID(),second=crypto.randomUUID();
+ const email='sample03@example.org',password='abcd1234',second='Novo1234';
  const local={...cfg,GOOGLE_CLIENT_ID:null,APPLE_SERVICE_ID:null,BREVO_API_KEY:'mock',MAIL_FROM:'test@example.org'};
  const marker=await tag(local,"email:"+email);
  assert.equal(marker.length,43);
@@ -618,11 +618,16 @@ import {agenda,isReminder} from './app/council.js'
  };
  const expired=await mail();
  sqlite.exec("UPDATE mail_codes SET expires=0");
- assert.equal((await call("enroll",{code:expired,password})).status,401);
+ assert.equal((await call("verify",{code:expired})).status,401);
  const code=await mail();
- const enroll=data=>call('enroll',{code,...data});
- assert.equal((await enroll({password:'curta'})).status,400);
- assert.equal((await enroll({password,code:'broken'})).status,401);
+ assert.equal((await call('enroll',{code,password})).status,401);
+ assert.equal((await call('verify',{code:'broken'})).status,401);
+ const approved=await call('verify',{code});assert.equal(approved.status,200);
+ assert.equal((await call('verify',{code})).status,401);
+ let ticket=cookieOf(approved);
+ const enroll=data=>auth(req('/auth/enroll',ticket,{email,...data}),local);
+ for(const weak of ['abc1234','abcdefgh','12345678'])assert.equal((await enroll({password:weak})).status,400);
+ assert.equal((await enroll({email:'other@example.org',password})).status,401);
  const entered=await enroll({password});assert.equal(entered.status,200);
  assert.equal((await enroll({password:second})).status,401);
  const login=p=>call('password',{password:p});
@@ -635,7 +640,8 @@ import {agenda,isReminder} from './app/council.js'
    const stored=JSON.stringify(sqlite.prepare('SELECT * FROM '+table).all());
    assert.ok(!stored.includes(email)&&!stored.includes(password));
  }
- assert.equal((await enroll({password:second,code:await mail()})).status,200);
+ ticket=cookieOf(await call("verify",{code:await mail()}));
+ assert.equal((await enroll({password:second})).status,200);
  assert.equal(await identity(req('/api',before),db,local),null);
  assert.equal((await login(password)).status,401);
  assert.equal((await login(second)).status,200);

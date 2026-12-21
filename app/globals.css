@@ -3691,3 +3691,9 @@ button.discard03:hover {background:#cf667919}
 }
 .access03 .join03,.access03 .join03 *{min-width:0}.access03 .authForm03,.access03 .authForm03 label{grid-template-columns:minmax(0,1fr)}
 .access03 .join03 form.authForm03{width:100%;max-width:100%;margin:0;align-self:stretch}
+.access03 .authSteps03{display:flex;gap:6px;margin:20px 0 16px}
+.access03 .authSteps03 span{flex:1;border-top:3px solid var(--line);color:var(--muted);font-size:12px;padding-top:6px}
+.access03 .authSteps03 [aria-current]{border-color:var(--gold);color:var(--ink);font-weight:800}
+.access03 .join03 p{overflow-wrap:anywhere}
+.access03 .authForm03 input.pin03{height:56px;font:700 21px Manrope,sans-serif;letter-spacing:.24em;text-align:center}
+.access03 .authForm03 input.pin03::placeholder{letter-spacing:normal}

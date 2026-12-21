@@ -1,5 +1,5 @@
 import {useState,useEffect} from "react";
-import {ArrowRight,Cake,Clock3,MapPin,ChevronRight,Wallet,ClipboardCheck,Users,AlertCircle} from "lucide-react";
+import {CalendarDays,ArrowRight,Cake,Clock3,MapPin,ChevronRight,Wallet,ClipboardCheck,Users,AlertCircle} from "lucide-react";
 import {personalHome} from "./home.js";
 import {br,percent,when} from "./core";
 import {monthly,pendingPlace} from "./monthly";
@@ -40,7 +40,12 @@ export function Home({state,go,day,clock,agenda,open}){
   const name=(me?.preferred||me?.name||state.initialName||"").trim().split(/\s+/)[0];
   const attended=a.filter(x=>x==="Presente").length;
   return <div className="hq03">
-    <div className="hqIntro"><b>{name?"Olá, "+name:"Capítulo Pelotas"}</b><span>Gestão {d.term}</span></div>
+    <div className="welcomePelotas">
+      <div className="welcomeTerm">Gestão {d.term}</div>
+      <h1>{name?<>Olá, <em>{name}!</em></>:"Capítulo Pelotas"}</h1>
+      <div className="welcomeRole">{me?.position||me?.grade||state.role||"Portal dos membros"}</div>
+      <time dateTime={day}><CalendarDays/>{new Date(day+"T12:00:00Z").toLocaleDateString("pt-BR",{dateStyle:"full",timeZone:"America/Sao_Paulo"}).replace(/^./,x=>x.toUpperCase())}</time>
+    </div>
     <article className="hqHero" aria-labelledby="meetingTitle">
       <div className="hqTop">
         <span className="hqLabel">Próxima reunião</span>

@@ -18,44 +18,48 @@ function Access(){
  async function send(method,data){
    if(busy)return;
    warn("");wait(true);
-   try{await post(method,data);if(method==="code"){switchTo("confirm");keep(data.email);wait(false)}}catch(e){warn(e.message);wait(false)}
+   try{await post(method,data);if(method==="code"||method==="verify"){switchTo(method==="code"?"verify":"confirm");keep(data.email);wait(false)}}catch(e){warn(e.message);wait(false)}
  }
  const create=mode==="create";
+ const verify=mode==="verify";
  const confirm=mode==="confirm";
  function submit(event){
    event.preventDefault();
    const data=Object.fromEntries(new FormData(event.currentTarget));
    if(create)return send("code",data);
+   if(verify)return send("verify",{email:address,code:data.code});
    if(confirm){
-     if(data.password.trim().length<15)return warn("Usa pelo menos 15 caracteres.");
+     if(data.password.trim().length<8||!/\p{L}/u.test(data.password)||!/[0-9]/.test(data.password))return warn("Usa pelo menos 8 caracteres, incluindo letras e números.");
      if(data.password!==data.repeat)return warn("As senhas precisam ser iguais.");
-     return send("enroll",{email:address,code:data.code,password:data.password});
+     return send("enroll",{email:address,password:data.password});
    }
    send("password",data);
  }
  return <>
-   <h2>{create?"Confirma teu e-mail":confirm?"Escolhe tua senha":"Boas-vindas!"}</h2>
-   <p>{create?"Enviaremos um código para criar ou redefinir tua senha.":confirm?`Código enviado para ${address}. Ele vale por 10 minutos.`:"Entra para acompanhar as reuniões e a tua vida no Capítulo."}</p>
+   {mode!=="login"&&<div className="authSteps03">{["E-mail","Código","Senha"].map((label,i)=><span key={label} aria-current={i===(create?0:verify?1:2)?"step":undefined}>{i+1} · {label}</span>)}</div>}
+   <h2 aria-live="polite">{create?"Qual é teu e-mail?":verify?"Confirma teu código":confirm?"Cria tua senha":"Boas-vindas!"}</h2>
+   <p>{create?"Vamos enviar um código para criar ou recuperar teu acesso.":verify?<>Enviamos 8 dígitos para <b>{address}</b>. O código vale por 10 minutos.</>:confirm?"E-mail confirmado. Escolhe uma senha exclusiva para o portal.":"Entra para acompanhar as reuniões e a tua vida no Capítulo."}</p>
    {!config&&!message&&<p role="status">Preparando acesso…</p>}
    {config?.client&&mode==="login"&&<Google config={config} onVerified={credential=>send("google",{credential})}/>}
    {config?.apple&&mode==="login"&&<Apple config={config} onError={warn}/>}
    {config?.password&&<>
      {mode==="login"&&(config.client||config.apple)&&<div className="divider03">ou com e-mail e senha</div>}
      <form className="authForm03" key={mode} onSubmit={submit}>
-       {!confirm&&<label>E-mail<input name="email" type="email" required maxLength={254} placeholder="nome@exemplo.com" autoComplete="username" autoCapitalize="none"/></label>}
-       {confirm&&<label>Código de confirmação<input required name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={8} pattern="[0-9]{8}" placeholder="8 dígitos"/></label>}
-       {!create&&<><label>Senha do portal
+       {!confirm&&!verify&&<label>E-mail<input name="email" type="email" required maxLength={254} placeholder="nome@exemplo.com" autoComplete="username" autoCapitalize="none"/></label>}
+       {verify&&<label>Código de confirmação<input autoFocus className="pin03" required name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={8} pattern="[0-9]{8}" placeholder="8 dígitos"/></label>}
+       {!create&&!verify&&<><label>Senha do portal
          <span className="secret03">
-           <input type={show?"text":"password"} required name="password" minLength={confirm?15:1} maxLength={128} autoComplete={confirm?"new-password":"current-password"} placeholder={confirm?"Pelo menos 15 caracteres":"Tua senha do portal"}/>
+           <input type={show?"text":"password"} required name="password" autoFocus={confirm} minLength={confirm?8:1} maxLength={128} autoComplete={confirm?"new-password":"current-password"} placeholder={confirm?"Mínimo de 8 caracteres":"Tua senha do portal"}/>
            <button type="button" aria-label={show?"Ocultar senha":"Mostrar senha"} onClick={()=>reveal(!show)}>{show?<EyeOff/>:<Eye/>}</button>
          </span>
        </label>
        {confirm&&<label>Confirma a senha<input required name="repeat" type={show?"text":"password"} maxLength={128} autoComplete="new-password"/></label>}
-       {confirm&&<small>Usa uma senha exclusiva de 15 a 128 caracteres.</small>}</>}
-       <button className="authGo03" disabled={busy}>{busy?"Aguarda…":create?"Enviar código":confirm?"Salvar senha e entrar":"Entrar"} <ArrowRight size={17}/></button>
+       {confirm&&<small>Mínimo de 8 caracteres com letras e números.</small>}</>}
+       <button className="authGo03" disabled={busy}>{busy?"Aguarda…":create?"Enviar código":verify?"Confirmar código":confirm?"Salvar senha e entrar":"Entrar"} <ArrowRight size={17}/></button>
      </form>
    </>}
-   {message&&<p className="authError03" role="alert">{message} <button onClick={()=>location.reload()}>Recarregar</button></p>}
+   {message&&<p className="authError03" role="alert">{message}</p>}
+   {(verify||confirm)&&<button className="link03" disabled={busy} onClick={()=>switchTo("create")}>Solicitar outro código</button>}
    {mode!=="login"?<button className="link03" disabled={busy} onClick={()=>switchTo("login")}><ArrowLeft size={16}/>Voltar ao login</button>:
      config?.mail&&config.password&&<button className="link03" disabled={busy} onClick={()=>switchTo("create")}>Criar conta ou recuperar senha</button>}
    {mode==="login"&&<details><summary>Primeiro acesso?</summary>

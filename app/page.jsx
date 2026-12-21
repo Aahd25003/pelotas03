@@ -842,19 +842,9 @@ export default function App() {
           <button onClick={()=>{const l=d.lists.find(x=>x.id===pending.id);if(l)open(3,l)}}>Revisar lista atual</button></>}
           <button onClick={()=>{if(confirm("Descartar a chamada pendente deste aparelho?"))queueCall(null)}}>Descartar rascunho</button>
         </section>}
-        <header className="title">
+        {page!==0&&<header className="title">
           <h1>{labels[page]}</h1>
-          {page === 0 ? (
-            <span>
-              <CalendarDays />
-              {fmt(today, {
-                weekday: "long",
-                day: "numeric",
-                month: "long",
-                year: "numeric",
-              })}
-            </span>
-          ) : (
+          {
             edit &&
             page <= 6 &&
             page !== 3 &&
@@ -872,8 +862,8 @@ export default function App() {
                 {btn(page)}
               </div>
             )
-          )}
-        </header>
+          }
+        </header>}
         {err && !modal && <p className="error">{err}</p>}
         {!page && (
           <>

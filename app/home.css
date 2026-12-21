@@ -66,3 +66,20 @@
  .hq03 .hqTop{gap:6px}
  .hq03 .hqLabel{font-size:10px;letter-spacing:.08em}
 }
+.hq03 .welcomePelotas{isolation:isolate;position:relative;overflow:hidden;border-radius:22px;padding:30px 4.5%;background:radial-gradient(ellipse at 88% 125%,#305779,transparent 66%),linear-gradient(110deg,#081c36,#103257);color:white;box-shadow:0 8px 24px #081d3915}
+.welcomePelotas:after{content:"";position:absolute;inset:0 -3% 0 auto;width:60%;z-index:-1;background:url(/palacio.svg) right bottom/contain no-repeat;opacity:.64;mask-image:linear-gradient(90deg,transparent,#000 52%)}
+.welcomePelotas .welcomeTerm{display:flex;align-items:center;gap:10px;color:#f6d599;font-size:11px;letter-spacing:.17em;font-weight:800;text-transform:uppercase}
+.welcomeTerm:before{content:"";width:30px;height:2px;background:#d5a657}
+.screen03 .welcomePelotas h1{font:normal clamp(40px,4.6vw,64px)/1.08 Georgia,serif;letter-spacing:-.045em;color:white;margin:14px 0 5px}
+.welcomePelotas em{color:#ffdfa4;font-weight:normal}
+.welcomeRole{font-size:15px;font-weight:600;color:#e2ecf8}
+.welcomePelotas time{display:flex;align-items:center;gap:9px;font-size:14px;color:#fff;margin-top:23px}
+.welcomePelotas time svg{color:#efc883}
+@media(max-width:680px){
+.hq03 .welcomePelotas{padding:21px 19px 16px;border-radius:18px}
+.welcomePelotas:after{width:78%;right:-21%;bottom:39px;opacity:.41;mask-image:linear-gradient(90deg,transparent 6%,#000 83%)}
+.screen03 .welcomePelotas h1{font-size:clamp(32px,9vw,44px);margin:15px 0 5px}
+.welcomeRole{font-size:13px}
+.welcomePelotas time{font-size:clamp(11px,3.1vw,14px);border-top:1px solid #ffffff32;padding-top:12px;margin-top:19px;gap:6px}
+.welcomePelotas time svg{width:15px}
+}

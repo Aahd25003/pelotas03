@@ -2,7 +2,7 @@ import {EncryptJWT,jwtDecrypt,base64url} from "jose";
 const bytes=value=>new TextEncoder().encode(value);
 const cryptoAPI=crypto.subtle;
 export const available=env=>/^[a-f0-9]{64}$/i.test(env.PASSWORD_SECRET||"");
-export const validPassword=p=>typeof p==="string"&&p.length<=128&&p.trim().length>=15;
+export const validPassword=p=>typeof p==="string"&&p.length<=128&&p.trim().length>=8&&/\p{L}/u.test(p)&&/[0-9]/.test(p);
 export async function initPasswords(db){
  await db.prepare("CREATE TABLE IF NOT EXISTS portal_passwords(email TEXT PRIMARY KEY,uid TEXT UNIQUE NOT NULL,address TEXT,salt TEXT NOT NULL,verifier TEXT NOT NULL)").run();
 }

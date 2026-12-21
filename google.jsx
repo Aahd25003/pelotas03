@@ -3,7 +3,7 @@ export async function post(path,body={}){
  const r=await fetch('/auth/'+path,{method:'POST',headers:{'Content-Type':'application/json','x-capitulo':'03'},body:JSON.stringify(body)});
  if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'Não foi possível confirmar a sessão. Tenta novamente.');
  if(path==="logout"){sessionStorage.removeItem("p03-call");try{const sub=await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();await sub?.unsubscribe()}catch{}}
- if(path==="code")return;
+ if(path==="code"||path==="verify")return;
  location.replace('/');
 }
 const scripts=new Map();
