@@ -218,7 +218,8 @@ export default function App() {
         }
         const reply=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json","x-capitulo":"03"},
           body:JSON.stringify({action:"portal",op:"syncCall",id:pending.id,rev:current.rev,values:{marks:pending.marks}})});
-        if(!reply.ok){queueCall({...pending,conflict:true});return}
+        // 409, 429 e erros do servidor são passageiros: tenta de novo no próximo ciclo
+        if(!reply.ok){if(reply.status>=400&&reply.status<500&&![408,409,429].includes(reply.status))queueCall({...pending,conflict:true});return}
         queueCall(null);Toast("Chamada sincronizada");await load()
       }catch{}finally{sending=false}
     }
@@ -235,15 +236,20 @@ export default function App() {
     Muted(!mute);
   }
   async function load() {
-    const res = await fetch("/api", { cache: "no-store" });
+    const res = await fetch("/api", { cache: "no-store" }).catch(() => {
+      throw Error("Sem conexão. Verifique a internet e tente novamente.");
+    });
     if (!res.ok) {
-      setChat([]);
-      S(null);
+      // Só limpa a tela quando o acesso foi recusado, não em falha passageira
+      if (res.status === 401 || res.status === 403) {
+        setChat([]);
+        S(null);
+      }
       ApplySet(res.status === 403 ? await res.json() : false);
       throw Error(
         res.status === 401
           ? "Entre com sua conta para acessar o portal."
-          : "Atualize para consultar o portal.",
+          : "O portal não respondeu. Tente novamente em instantes.",
       );
     }
     S(await res.json());
