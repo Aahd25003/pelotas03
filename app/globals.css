@@ -3713,3 +3713,17 @@ button.discard03:hover {background:#cf667919}
 .access03 .join03 .link03{white-space:normal;line-height:1.5}
 .access03 .provider03{min-height:44px}
 .access03 .provider03>div{min-height:44px}
+
+/* Acabamento geral: leitura, toque e foco */
+h1,h2,h3{text-wrap:balance;line-height:1.25}
+p{text-wrap:pretty;line-height:1.55}
+table,time{font-variant-numeric:tabular-nums}
+article{border-radius:14px}
+button,summary{transition:background-color .15s,border-color .15s}
+button:disabled{opacity:.55;cursor:not-allowed}
+:is(input,select,textarea):focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media(max-width:700px){
+  /* 16px evita o zoom automático do iPhone ao tocar num campo */
+  body :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px;min-height:44px}
+  body main button{min-height:44px}
+}
